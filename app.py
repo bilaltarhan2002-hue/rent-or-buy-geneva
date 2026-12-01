@@ -353,7 +353,7 @@ def frais_de(p):
     """Frais d'achat en CHF pour un prix p (Casatax compris), avec les hypothèses de la barre de gauche."""
     return Hypotheses(prix=p, loyer_mensuel=0, revenu_annuel=0, epargne=0, emprunt=0, taux_hypo=0, amort_annuel=0,
                       frais_achat=ss.get("frais_achat", round(PARAMS["frais_achat"], 2)) / 100,
-                      horizon=ss.get("horizon", 30), residence_principale=ss.get("residence", True),
+                      horizon=ss.get("horizon", 30), residence_principale=ss.get("horizon", 30) >= 3,
                       casatax_plafond=PARAMS["casatax_plafond"], casatax_reduction=PARAMS["casatax_reduction"]).frais
 
 
@@ -472,11 +472,16 @@ amort_min = amortissement_minimum(prix, emprunt) if prix and emprunt is not None
 
 sb.header("4. Votre projet")
 horizon = sb.slider("Combien d'années comptez-vous rester ?", 1, 40, 30, key="horizon")
-residence = sb.checkbox("Ce sera ma résidence principale (au moins 3 ans)", value=True, key="residence",
-                        disabled=horizon < 3,
-                        help="À Genève, l'achat de sa résidence principale donne droit à Casatax : une réduction "
-                             f"des droits d'enregistrement de {PARAMS['casatax_reduction']:,.0f} CHF au maximum, si le prix "
-                             f"ne dépasse pas {PARAMS['casatax_plafond']:,.0f} CHF (montants 2026).".replace(",", "'"))
+# Casatax (Genève) : automatique dès qu'on reste au moins 3 ans (résidence principale)
+residence = horizon >= 3
+if prix:
+    if not residence:
+        sb.caption("Casatax : non, il faut habiter le logement au moins 3 ans.")
+    elif prix > PARAMS["casatax_plafond"]:
+        sb.caption(f"Casatax : non, le prix dépasse le plafond de {chf(PARAMS['casatax_plafond'])}.")
+    else:
+        sb.caption(f"✓ Casatax appliqué automatiquement : −{chf(min(PARAMS['casatax_reduction'], 0.03 * prix))} "
+                   "de droits d'enregistrement (résidence principale, au moins 3 ans).")
 
 HAUSSE_ESTIMEE = round(PARAMS["hausse_prix"], 2)
 hausse_prix = sb.slider("Hausse annuelle de la valeur du logement (%)", min_value=-3.0, max_value=6.0,
