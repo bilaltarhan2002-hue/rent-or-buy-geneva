@@ -478,6 +478,20 @@ residence = sb.checkbox("Ce sera ma résidence principale (au moins 3 ans)", val
                              f"des droits d'enregistrement de {PARAMS['casatax_reduction']:,.0f} CHF au maximum, si le prix "
                              f"ne dépasse pas {PARAMS['casatax_plafond']:,.0f} CHF (montants 2026).".replace(",", "'"))
 
+HAUSSE_ESTIMEE = round(PARAMS["hausse_prix"], 2)
+hausse_prix = sb.slider("Hausse annuelle de la valeur du logement (%)", min_value=-3.0, max_value=6.0,
+                        value=HAUSSE_ESTIMEE, step=0.05, format="%.2f %%", key="hausse_prix",
+                        help="Estimation par défaut : OCSTAT, prix médian au m² des appartements non neufs à Genève, "
+                             "8 535 CHF en 2016 → 10 853 CHF en 2024, soit 3,05 % par an. Cette période a connu des taux "
+                             "très bas : mettez 0 % pour voir ce qui se passe si le logement ne prend pas de valeur.")
+if prix:
+    valeur_finale = prix * (1 + hausse_prix / 100) ** horizon
+    sb.caption(f"➡️ Valeur du logement après {horizon} ans : **{chf(valeur_finale)}**"
+               + (f" (estimation OCSTAT : {HAUSSE_ESTIMEE:.2f} %)." if abs(hausse_prix - HAUSSE_ESTIMEE) > 1e-9
+                  else " (tendance 2016-2024, OCSTAT)."))
+if hausse_prix > PARAMS["hausse_loyers"] + 0.5:
+    sb.caption(f"⚠ Hypothèse optimiste : les prix montent plus vite que les loyers ({PARAMS['hausse_loyers']:.2f} % par an).")
+
 sb.divider()
 sb.caption("Hypothèses (préremplies, modifiables)")
 # Valeurs par défaut tirées de données publiques (voir README) :
@@ -490,8 +504,6 @@ oblig = taux_rss("R10")
 REND_DEFAUT = round(float(oblig["valeur"]), 2) if oblig else round(PARAMS["rendement_epargne"], 2)
 
 with sb.expander("Marché", expanded=False):
-    hausse_prix = st.number_input("Hausse annuelle des prix de l'immobilier (%)", -10.0, 10.0, round(PARAMS["hausse_prix"], 2), 0.1,
-                                  help="OCSTAT, prix médian au m² des appartements non neufs à Genève : 8 535 CHF en 2016, 10 853 CHF en 2024.")
     hausse_loyers = st.number_input("Hausse annuelle des loyers (%)", -5.0, 10.0, round(PARAMS["hausse_loyers"], 2), 0.1,
                                     help="OCSTAT, loyers libres à Genève : +1,8 % (2024-2025) et +1,3 % (2025-2026).")
     rendement = st.number_input("Rendement de l'épargne placée (%)", -5.0, 15.0, REND_DEFAUT, 0.05,
