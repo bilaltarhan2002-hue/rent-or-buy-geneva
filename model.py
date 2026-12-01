@@ -113,6 +113,43 @@ def controle_financement(h: Hypotheses) -> dict:
     }
 
 
+def charges_theoriques(prix: float, emprunt: float, amort: float) -> float:
+    """Charges calculées par la banque : intérêts au taux théorique de 5 % + entretien 1 % + remboursement."""
+    return 0.05 * emprunt + 0.01 * prix + amort
+
+
+def emprunt_max_revenu(prix: float, revenu: float, mode: str, amort: float = None, duree: int = 15) -> float:
+    """Emprunt maximum pour que les charges théoriques restent ≤ 1/3 du revenu.
+    mode : "minimum" (dette ramenée à 2/3 du prix en 15 ans), "tout" (tout rembourser en `duree` ans)
+    ou "libre" (remboursement annuel fixe `amort`)."""
+    budget = revenu / 3 - 0.01 * prix          # ce qui reste pour les intérêts théoriques et le remboursement
+    if budget <= 0:
+        return 0.0
+    if mode == "tout":
+        return budget / (0.05 + 1 / duree)
+    if mode == "libre":
+        return max((budget - (amort or 0)) / 0.05, 0.0)
+    d = budget / 0.05                          # sans remboursement obligatoire (dette ≤ 2/3 du prix)
+    if d <= 2 / 3 * prix:
+        return d
+    return (budget + 2 / 3 * prix / 15) / (0.05 + 1 / 15)
+
+
+def prix_maximum(revenu: float, epargne: float, frais_de, mode: str, amort: float = None,
+                 duree: int = 15, pas: int = 1_000, limite: float = 30_000_000) -> float:
+    """Prix le plus élevé finançable avec ce revenu et cette épargne, en choisissant le bon emprunt.
+    frais_de(prix) renvoie les frais d'achat en CHF (Casatax compris)."""
+    meilleur = 0.0
+    p = pas
+    while p <= limite:
+        emprunt_min = max(p + frais_de(p) - epargne, 0)        # l'épargne paie l'apport et les frais
+        emprunt_max = min(0.8 * p, emprunt_max_revenu(p, revenu, mode, amort, duree))
+        if emprunt_min <= emprunt_max:
+            meilleur = p
+        p += pas
+    return meilleur
+
+
 def simuler(h: Hypotheses) -> list[dict]:
     """Simulation année par année. Renvoie une ligne par année."""
     dette = h.emprunt
