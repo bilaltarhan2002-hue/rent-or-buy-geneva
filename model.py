@@ -135,16 +135,12 @@ def emprunt_max_revenu(prix: float, revenu: float, mode: str, amort: float = Non
     return (budget + 2 / 3 * prix / 15) / (0.05 + 1 / 15)
 
 
-def prix_maximum(revenu: float, epargne: float, frais_de, mode: str, amort: float = None,
-                 duree: int = 15, pas: int = 1_000, limite: float = 30_000_000) -> float:
-    """Prix le plus élevé finançable avec ce revenu et cette épargne, en choisissant le bon emprunt.
-    frais_de(prix) renvoie les frais d'achat en CHF (Casatax compris)."""
-    meilleur = 0.0
-    p = pas
+def prix_max_apport_20(revenu: float, mode: str, amort: float = None, duree: int = 15,
+                       pas: int = 1_000, limite: float = 30_000_000) -> float:
+    """Prix le plus élevé pour lequel le revenu permet d'emprunter 80 % du prix (apport minimum de 20 %)."""
+    meilleur, p = 0.0, pas
     while p <= limite:
-        emprunt_min = max(p + frais_de(p) - epargne, 0)        # l'épargne paie l'apport et les frais
-        emprunt_max = min(0.8 * p, emprunt_max_revenu(p, revenu, mode, amort, duree))
-        if emprunt_min <= emprunt_max:
+        if 0.8 * p <= emprunt_max_revenu(p, revenu, mode, amort, duree):
             meilleur = p
         p += pas
     return meilleur

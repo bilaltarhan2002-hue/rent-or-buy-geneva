@@ -27,7 +27,7 @@ from graphique import graphique_anime
 from marche import CSS as CSS_MARCHE, bandeau, serie_bns, taux_hypothecaires, taux_rss
 from validation import calcul_main_annee1, tests_coherence
 from model import (Hypotheses, amortissement_minimum, annee_equilibre, charges_theoriques, controle_financement,
-                   emprunt_max_revenu, prix_maximum, simuler)
+                   emprunt_max_revenu, prix_max_apport_20, simuler)
 
 st.set_page_config(page_title="Acheter ou louer à Genève ?", page_icon="🏠", layout="wide")
 
@@ -307,8 +307,8 @@ def chf(x: float) -> str:
 
 
 # ---------------------------------------------------------------- Démo
-DEMO = {"prix": 1_200_000, "loyer": 2_700, "revenu": 220_000, "epargne": 300_000,
-        "emprunt": 960_000, "amort": None}
+DEMO = {"prix": 1_200_000, "loyer": 2_700, "revenu": 220_000, "apport": 240_000,
+        "epargne": 300_000, "amort": None}
 
 
 def charger_demo():
@@ -333,24 +333,73 @@ aide_prix = sb.empty()
 loyer = sb.number_input("Loyer du logement à louer (CHF/mois)", min_value=0, value=None, key="loyer", step=50,
                         placeholder="ex. 2700")
 
-sb.header("2. Votre argent")
+sb.header("2. Votre revenu")
 revenu = sb.number_input("Revenu brut du ménage (CHF/an)", min_value=0, value=None, key="revenu", step=5_000,
                          placeholder="ex. 220000")
 aide_revenu = sb.empty()
-epargne = sb.number_input("Combien avez-vous d'épargne ? (CHF)", min_value=0, value=None, key="epargne", step=5_000,
-                          placeholder="ex. 300000",
-                          help="Tout ce que vous pouvez mettre dans l'achat : apport et frais. Le reste est placé.")
-aide_epargne = sb.empty()
 
-sb.header("3. Votre hypothèque")
-emprunt = sb.number_input("Combien empruntez-vous ? (CHF)", min_value=0, value=None, key="emprunt", step=10_000,
-                          placeholder="ex. 960000",
-                          help="Les banques prêtent au maximum 80 % du prix.")
-if prix and emprunt is not None:
-    apport_calc = prix - emprunt
-    part = apport_calc / prix if prix else 0
-    sb.caption(f"➡️ Votre apport : **{chf(apport_calc)}** ({part:.0%} du prix)")
-aide_emprunt = sb.empty()
+sb.header("3. Votre financement")
+ss = st.session_state
+# Ces réglages sont saisis plus bas : on reprend leur dernière valeur pour calculer les minimums tout de suite.
+_mode = ss.get("mode_remb", "Le minimum demandé par la banque")
+_amort_ss = ss.get("amort") if _mode == "Un montant que je choisis" else None
+_mode_calc = "tout" if _mode == "Tout le prêt" else ("libre" if _amort_ss is not None else "minimum")
+_duree_ss = ss.get("duree_tout", 25) if _mode == "Tout le prêt" else 15
+
+
+def frais_de(p):
+    """Frais d'achat en CHF pour un prix p (Casatax compris), avec les hypothèses de la barre de gauche."""
+    return Hypotheses(prix=p, loyer_mensuel=0, revenu_annuel=0, epargne=0, emprunt=0, taux_hypo=0, amort_annuel=0,
+                      frais_achat=ss.get("frais_achat", round(PARAMS["frais_achat"], 2)) / 100,
+                      horizon=ss.get("horizon", 30), residence_principale=ss.get("residence", True),
+                      casatax_plafond=PARAMS["casatax_plafond"], casatax_reduction=PARAMS["casatax_reduction"]).frais
+
+
+def valeur_auto(cle, minimum):
+    """Met le champ au minimum s'il est vide, sous le minimum, ou s'il suivait déjà le minimum précédent."""
+    prec = ss.get(f"_{cle}_min")
+    v = ss.get(cle)
+    if v is None or v < minimum or (prec is not None and v == prec):
+        ss[cle] = minimum
+    ss[f"_{cle}_min"] = minimum
+
+
+emprunt_max_rev = None
+if prix:
+    if revenu:
+        emprunt_max_rev = emprunt_max_revenu(prix, revenu, _mode_calc, _amort_ss, _duree_ss)
+    emprunt_max = min(0.8 * prix, emprunt_max_rev) if emprunt_max_rev is not None else 0.8 * prix
+    apport_min = min(int(-(-(prix - emprunt_max) // 1)), prix)          # arrondi au franc supérieur
+    valeur_auto("apport", apport_min)
+    if ss["apport"] > prix:
+        ss["apport"] = prix
+    apport = sb.number_input("Votre apport (CHF)", min_value=apport_min, max_value=int(prix), value=None,
+                             key="apport", step=10_000,
+                             help="Rempli automatiquement avec le minimum demandé par la banque. "
+                                  "Vous pouvez l'augmenter, pas le baisser.")
+    emprunt = prix - apport
+    sb.caption(f"➡️ Vous empruntez **{chf(emprunt)}** ({emprunt / prix:.0%} du prix).")
+    if apport_min > 0.2 * prix + 0.5:
+        sb.markdown(f'<div class="aide warn">⚠ Votre revenu limite l’emprunt à {chf(emprunt_max)} : '
+                    f'l’apport minimum passe de 20 % à <b>{chf(apport_min)}</b> ({apport_min / prix:.0%} du prix).</div>',
+                    unsafe_allow_html=True)
+
+    epargne_min = int(-(-(apport + frais_de(prix)) // 1))
+    valeur_auto("epargne", epargne_min)
+    epargne = sb.number_input("Votre épargne (CHF)", min_value=epargne_min, value=None, key="epargne", step=5_000,
+                              help="Au minimum l'apport + les frais d'achat. Si vous avez plus, entrez-le : "
+                                   "le surplus est placé (pour l'acheteur comme pour le locataire).")
+    sb.caption(f"➡️ Minimum : apport {chf(apport)} + frais d'achat {chf(frais_de(prix))}"
+               + (f" · il vous reste {chf(epargne - epargne_min)} à placer." if epargne > epargne_min else "."))
+else:
+    for _c in ("apport", "epargne"):
+        ss[_c] = None
+    sb.number_input("Votre apport (CHF)", min_value=0, value=None, key="apport", disabled=True,
+                    placeholder="entrez d'abord le prix")
+    sb.number_input("Votre épargne (CHF)", min_value=0, value=None, key="epargne", disabled=True,
+                    placeholder="entrez d'abord le prix")
+    apport = epargne = emprunt = None
+
 # Taux moyens publiés pour les nouvelles hypothèques : BNS, cube zikrepro (D0 = "M" moyenne,
 # D1 = "50" fixe 5 ans / "10" fixe 10 ans), lus en direct. Valeurs de secours : septembre 2026.
 TAUX_BNS, MOIS_TAUX = taux_hypothecaires({"Fixe 5 ans": round(PARAMS["taux_fixe_5_ans"], 2),
@@ -385,7 +434,7 @@ else:
     aide_remb = sb.empty()
 
 sb.header("4. Votre projet")
-horizon = sb.slider("Combien d'années comptez-vous rester ?", 1, 40, 30)
+horizon = sb.slider("Combien d'années comptez-vous rester ?", 1, 40, 30, key="horizon")
 residence = sb.checkbox("Ce sera ma résidence principale (au moins 3 ans)", value=True, key="residence",
                         disabled=horizon < 3,
                         help="À Genève, l'achat de sa résidence principale donne droit à Casatax : une réduction "
@@ -412,7 +461,7 @@ with sb.expander("Marché", expanded=False):
                                 help="BNS, rendement des obligations de la Confédération à 10 ans (placement sans risque), dernière valeur publiée.")
 
 with sb.expander("Frais", expanded=False):
-    frais_achat = st.number_input("Frais d'achat (% du prix)", 0.0, 15.0, round(PARAMS["frais_achat"], 2), 0.5,
+    frais_achat = st.number_input("Frais d'achat (% du prix)", 0.0, 15.0, round(PARAMS["frais_achat"], 2), 0.5, key="frais_achat",
                                   help="Droits d'enregistrement genevois 3 % (loi D 3 30) + registre foncier 0,3 % + notaire 0,6 %.")
     frais_vente = st.number_input("Frais de vente (% du prix de vente)", 0.0, 10.0, round(PARAMS["frais_vente"], 2), 0.5,
                                   help="Commission de courtage usuelle (2 à 3 %).")
@@ -421,16 +470,8 @@ with sb.expander("Frais", expanded=False):
 
 
 # ---------------------------------------------------------------- Aide à la saisie
-# Sous chaque champ de la barre de gauche : est-ce suffisant ? sinon, combien faut-il entrer ?
 def aide(ph, etat, txt):
     ph.markdown(f'<div class="aide {etat}">{txt}</div>', unsafe_allow_html=True)
-
-
-def frais_de(p):
-    """Frais d'achat en CHF pour un prix p (Casatax compris), avec les hypothèses de la barre de gauche."""
-    return Hypotheses(prix=p, loyer_mensuel=0, revenu_annuel=0, epargne=0, emprunt=0, taux_hypo=0, amort_annuel=0,
-                      frais_achat=frais_achat / 100, horizon=horizon, residence_principale=residence,
-                      casatax_plafond=PARAMS["casatax_plafond"], casatax_reduction=PARAMS["casatax_reduction"]).frais
 
 
 if mode_remb == "Tout le prêt":
@@ -441,68 +482,30 @@ else:
     mode_calc = "minimum"
 amort_eff = amort if amort is not None else (amort_min or 0)
 
-# Prix : le maximum finançable avec ce revenu et cette épargne
-if revenu and epargne is not None:
-    pmax = prix_maximum(revenu, epargne, frais_de, mode_calc, amort, duree_amort)
-    if pmax == 0:
-        aide(aide_prix, "ko", "✗ Avec ce revenu et cette épargne, aucun achat n'est finançable.")
-    elif not prix:
-        aide(aide_prix, "info", f"Avec votre revenu et votre épargne, vous pouvez viser <b>jusqu'à {chf(pmax)}</b> environ.")
+# Prix : le plus cher qu'on peut acheter avec ce revenu et seulement 20 % d'apport
+if revenu:
+    pmax = prix_max_apport_20(revenu, mode_calc, amort, duree_amort)
+    if not prix:
+        aide(aide_prix, "info", f"Avec votre revenu et 20 % d'apport, vous pouvez viser <b>jusqu'à {chf(pmax)}</b> environ.")
     elif prix <= pmax:
-        aide(aide_prix, "ok", f"✓ Dans votre budget (maximum ≈ {chf(pmax)}).")
+        aide(aide_prix, "ok", f"✓ Avec 20 % d'apport, votre revenu suffit jusqu'à {chf(pmax)} environ.")
     else:
-        aide(aide_prix, "ko", f"✗ Trop cher pour votre revenu et votre épargne : entrez <b>au maximum {chf(pmax)}</b> environ.")
+        aide(aide_prix, "warn", f"⚠ Au-delà de {chf(pmax)} environ, votre revenu ne suffit plus avec 20 % d'apport : "
+                                f"il faut un apport plus grand (calculé automatiquement plus bas).")
 
 if prix:
-    fr = frais_de(prix)
-
-    # Épargne : apport + frais d'achat
-    if emprunt is not None and emprunt <= prix:
-        besoin, detail = prix - emprunt + fr, f"apport {chf(prix - emprunt)} + frais {chf(fr)}"
+    # Revenu : ce qu'il faudrait pour n'apporter que 20 %
+    d80 = 0.8 * prix
+    a80 = (d80 / duree_amort if mode_remb == "Tout le prêt"
+           else amort if mode_calc == "libre" else amortissement_minimum(prix, d80))
+    r80 = 3 * charges_theoriques(prix, d80, a80)
+    if revenu is None:
+        aide(aide_revenu, "info", f"Pour emprunter 80 % du prix, il faut un revenu d'<b>au moins {chf(r80)}</b> par an.")
+    elif revenu >= r80:
+        aide(aide_revenu, "ok", f"✓ Suffisant pour emprunter 80 % du prix (minimum {chf(r80)} par an).")
     else:
-        besoin, detail = 0.2 * prix + fr, f"apport minimum de 20 % {chf(0.2 * prix)} + frais {chf(fr)}"
-    if epargne is None:
-        aide(aide_epargne, "info", f"Il vous faudra <b>au moins {chf(besoin)}</b> ({detail}).")
-    elif epargne >= besoin:
-        aide(aide_epargne, "ok", f"✓ Suffisant : il faut {chf(besoin)} ({detail}). "
-                                 f"Il vous reste {chf(epargne - besoin)} à placer.")
-    else:
-        aide(aide_epargne, "ko", f"✗ Il manque <b>{chf(besoin - epargne)}</b> : entrez <b>au moins {chf(besoin)}</b> ({detail}).")
-
-    # Revenu : charges théoriques ≤ 1/3 du revenu
-    if emprunt is not None:
-        ch = charges_theoriques(prix, emprunt, amort_eff)
-        rmin = 3 * ch
-        if revenu is None:
-            aide(aide_revenu, "info", f"Revenu minimum pour ce financement : <b>{chf(rmin)}</b> par an.")
-        elif revenu >= rmin:
-            aide(aide_revenu, "ok", f"✓ Suffisant (minimum {chf(rmin)} par an).")
-        else:
-            aide(aide_revenu, "ko", f"✗ Insuffisant : il faut <b>au moins {chf(rmin)}</b> par an "
-                                    f"(charges théoriques de {chf(ch)} = au plus 1/3 du revenu). Il manque {chf(rmin - revenu)}.")
-
-    # Emprunt : entre ce que l'épargne impose et ce que la banque accepte
-    max_tot, raison = 0.8 * prix, "80 % du prix"
-    if revenu:
-        mr = emprunt_max_revenu(prix, revenu, mode_calc, amort, duree_amort)
-        if mr < max_tot:
-            max_tot, raison = mr, "limite fixée par votre revenu"
-    min_tot = max(prix + fr - epargne, 0) if epargne is not None else 0
-    if min_tot > max_tot:
-        aide(aide_emprunt, "ko", f"✗ Aucun montant ne marche : votre épargne oblige à emprunter au moins {chf(min_tot)}, "
-                                 f"mais la banque prête au plus {chf(max_tot)} ({raison}). "
-                                 f"Il faudrait {chf(min_tot - max_tot)} d'épargne en plus"
-                                 + (", un revenu plus élevé" if raison.startswith("limite") else "")
-                                 + " ou un logement moins cher.")
-    elif emprunt is None:
-        aide(aide_emprunt, "info", f"Entrez un montant <b>entre {chf(min_tot)} et {chf(max_tot)}</b>.")
-    elif emprunt > max_tot:
-        aide(aide_emprunt, "ko", f"✗ Trop élevé : entrez <b>au maximum {chf(max_tot)}</b> ({raison}).")
-    elif emprunt < min_tot:
-        aide(aide_emprunt, "ko", f"✗ Trop faible : votre épargne ne couvre pas l'apport et les frais. "
-                                 f"Entrez <b>au moins {chf(min_tot)}</b>.")
-    else:
-        aide(aide_emprunt, "ok", f"✓ Ça marche (possible entre {chf(min_tot)} et {chf(max_tot)}).")
+        aide(aide_revenu, "warn", f"⚠ Pour n'apporter que 20 %, il faudrait <b>{chf(r80)}</b> par an "
+                                  f"(il manque {chf(r80 - revenu)}). Sinon, l'apport minimum augmente.")
 
     # Remboursement
     if emprunt:
@@ -562,14 +565,13 @@ st.markdown("""
 
 manquants = [nom for nom, v in [
     ("le prix du logement", prix), ("le loyer", loyer), ("votre revenu", revenu),
-    ("votre épargne", epargne), ("le montant emprunté", emprunt),
 ] if v is None or (nom in ("le prix du logement", "le loyer") and v == 0)]
 if manquants:
     st.markdown("""
 <div class="etapes">
   <div class="etape"><b>1 · Les deux logements</b>Le prix de l'appartement à acheter et le loyer de celui à louer.</div>
-  <div class="etape"><b>2 · Votre argent</b>Votre revenu brut et l'épargne que vous pouvez mobiliser.</div>
-  <div class="etape"><b>3 · Votre hypothèque</b>Combien vous empruntez ; le taux se remplit tout seul.</div>
+  <div class="etape"><b>2 · Votre revenu</b>Votre revenu brut annuel.</div>
+  <div class="etape"><b>3 · Votre financement</b>L'apport minimum et l'épargne nécessaire se remplissent tout seuls ; vous pouvez les augmenter.</div>
 </div>
 """, unsafe_allow_html=True)
     liste = manquants[0] if len(manquants) == 1 else ", ".join(manquants[:-1]) + " et " + manquants[-1]
