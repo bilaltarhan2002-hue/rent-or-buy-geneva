@@ -65,19 +65,30 @@ def tests_coherence(h):
     T = len(base)
     tests = []
 
-    def ecart_si(**k):
-        return simuler(replace(h, **k))[-1]["ecart"]
+    # Tests de sens : sur au plus 30 ans. Sur de très longues durées, l'entretien (1 % de la valeur, chaque
+    # année) et l'épargne placée par l'acheteur peuvent inverser l'effet attendu : ce n'est pas une erreur.
+    T_sens = min(T, 30)
+    suffixe = f" (sur les {T_sens} premières années)" if T > 30 else ""
+    h_sens = replace(h, horizon=T_sens)
+    ecart_sens = simuler(h_sens)[-1]["ecart"]
 
-    tests.append(("Si les prix de l'immobilier montent plus vite, l'achat devient plus avantageux",
-                  ecart_si(hausse_prix=h.hausse_prix + 0.01) > ecart))
-    tests.append(("Si le loyer est plus cher, l'achat devient plus avantageux",
-                  ecart_si(loyer_mensuel=h.loyer_mensuel * 1.10) > ecart))
-    tests.append(("Si le taux hypothécaire monte, l'achat devient moins avantageux",
-                  ecart_si(taux_hypo=h.taux_hypo + 0.01) < ecart))
-    tests.append(("Si l'épargne rapporte plus, la location devient plus avantageuse",
-                  ecart_si(rendement=h.rendement + 0.01) < ecart))
-    tests.append(("Si les frais d'achat augmentent, l'achat devient moins avantageux",
-                  ecart_si(frais_achat=h.frais_achat + 0.01) < ecart))
+    def ecart_si(**k):
+        return simuler(replace(h_sens, **k))[-1]["ecart"]
+
+    tests.append(("Si les prix de l'immobilier montent plus vite, l'achat devient plus avantageux" + suffixe,
+                  ecart_si(hausse_prix=h.hausse_prix + 0.01) > ecart_sens))
+    tests.append(("Si le loyer est plus cher, l'achat devient plus avantageux" + suffixe,
+                  ecart_si(loyer_mensuel=h.loyer_mensuel * 1.10) > ecart_sens))
+    if h.emprunt > 0:
+        tests.append(("Si le taux hypothécaire monte, l'achat devient moins avantageux" + suffixe,
+                      ecart_si(taux_hypo=h.taux_hypo + 0.01) < ecart_sens))
+    else:
+        tests.append(("Sans emprunt, le taux hypothécaire ne change rien au résultat",
+                      abs(ecart_si(taux_hypo=h.taux_hypo + 0.01) - ecart_sens) < 1e-6))
+    tests.append(("Si l'épargne rapporte plus, la location devient plus avantageuse" + suffixe,
+                  ecart_si(rendement=h.rendement + 0.01) < ecart_sens))
+    tests.append(("Si les frais d'achat augmentent, l'achat devient moins avantageux" + suffixe,
+                  ecart_si(frais_achat=h.frais_achat + 0.01) < ecart_sens))
     rembourse = sum(l["amortissement"] for l in base)
     tests.append((f"La dette finale vaut l'emprunt moins tout ce qui a été remboursé ({chf(h.emprunt)} − {chf(rembourse)})",
                   abs(base[-1]["dette"] - (h.emprunt - rembourse)) < 1))
