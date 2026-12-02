@@ -9,6 +9,7 @@ Chaque année, celui dont le logement coûte le moins place la différence.
 On compare ensuite leur patrimoine net, année après année.
 """
 
+import math
 from dataclasses import dataclass
 
 
@@ -63,9 +64,77 @@ class Hypotheses:
         return self.frais_achat * self.prix - self.casatax
 
 
+    @property
+    def dette_gardee(self) -> float:
+        """Dette qui reste une fois l'amortissement terminé : ensuite, on ne paie plus que ses intérêts."""
+        return max(self.emprunt - self.amort_annuel * self.duree_amort, 0.0)
+
+
+DUREE_MAX = 80        # durée maximale simulée et durée maximale de remboursement (années)
+
+
 def amortissement_minimum(prix: float, emprunt: float) -> float:
     """Règle des banques : la dette redescend à 2/3 du prix en 15 ans au plus."""
     return max(emprunt - 2 / 3 * prix, 0) / 15
+
+
+def _plafond(x: float) -> int:
+    return math.ceil(x - 1e-9)
+
+
+def _plancher(x: float) -> int:
+    return math.floor(x + 1e-9)
+
+
+def budget_remboursement(prix: float, emprunt: float, revenu: float):
+    """Remboursement annuel maximum pour que les charges théoriques restent ≤ 1/3 du revenu
+    (None si le revenu n'est pas connu)."""
+    if not revenu:
+        return None
+    return revenu / 3 - 0.01 * prix - 0.05 * emprunt
+
+
+def plan_minimum(prix: float, emprunt: float) -> tuple[float, int]:
+    """Stratégie « minimum de la banque » : (remboursement annuel, durée).
+    La dette redescend à 2/3 du prix en 15 ans, puis on ne paie plus que les intérêts.
+    Si l'apport atteint déjà 1/3 du prix : aucun amortissement obligatoire."""
+    a = amortissement_minimum(prix, emprunt)
+    return (a, 15) if a > 0 else (0.0, 0)
+
+
+def durees_personnalise(prix: float, emprunt: float, amort: float) -> tuple[int, int]:
+    """Stratégie personnalisée, remboursement annuel `amort` fixé : (durée minimale, durée maximale).
+    Minimale : la dette doit être redescendue à 2/3 du prix au plus tard après 15 ans.
+    Maximale : on ne rembourse pas plus que l'emprunt, ni plus de DUREE_MAX ans."""
+    if amort <= 0:
+        return 0, 0
+    excedent = max(emprunt - 2 / 3 * prix, 0)
+    n_hi = min(DUREE_MAX, _plancher(emprunt / amort))
+    n_lo = max(1, _plafond(excedent / amort))
+    return min(n_lo, n_hi), n_hi
+
+
+def durees_integral(prix: float, emprunt: float, revenu: float = None) -> tuple[int, int]:
+    """Stratégie « tout rembourser » (remboursement annuel = emprunt / n) : (durée minimale, durée maximale).
+    Minimale : charges théoriques ≤ 1/3 du revenu. Maximale : dette à 2/3 du prix en 15 ans au plus, et DUREE_MAX.
+    Si la durée minimale dépasse la maximale, le revenu ne permet pas de tout rembourser."""
+    if emprunt <= 0:
+        return 0, 0
+    excedent = max(emprunt - 2 / 3 * prix, 0)
+    n_hi = min(DUREE_MAX, _plancher(15 * emprunt / excedent)) if excedent > 0 else DUREE_MAX
+    budget = budget_remboursement(prix, emprunt, revenu)
+    if budget is None:
+        n_lo = 1
+    elif budget <= 0:
+        n_lo = DUREE_MAX + 1
+    else:
+        n_lo = max(1, _plafond(emprunt / budget))
+    return n_lo, n_hi
+
+
+def dette_apres(h, annees: int) -> float:
+    """Dette restante après un nombre d'années donné."""
+    return max(h.emprunt - h.amort_annuel * min(annees, h.duree_amort), 0.0)
 
 
 def controle_financement(h: Hypotheses) -> dict:
@@ -92,10 +161,11 @@ def controle_financement(h: Hypotheses) -> dict:
         erreurs.append(f"Charges théoriques trop élevées : {ratio:.1%} du revenu (max. 33,3 %).")
     if h.amort_annuel * h.duree_amort > h.emprunt + 1:
         erreurs.append("Vous remboursez plus que le montant emprunté.")
-    if h.amort_annuel < amort_min - 0.5:
+    if dette_apres(h, 15) > 2 / 3 * h.prix + 1:
         avertissements.append(
-            f"Amortissement inférieur au minimum des banques ({fmt(amort_min)} par an "
-            f"pour ramener la dette à 2/3 du prix en 15 ans)."
+            f"Amortissement inférieur au minimum des banques : après 15 ans, la dette serait de "
+            f"{fmt(dette_apres(h, 15))}, au-dessus de 2/3 du prix ({fmt(2 / 3 * h.prix)}). "
+            f"Il faut rembourser au moins {fmt(amort_min)} par an pendant 15 ans."
         )
     return {
         "apport": h.apport,
@@ -188,6 +258,12 @@ def simuler(h: Hypotheses) -> list[dict]:
             "ecart": patrimoine_acheteur - patrimoine_locataire,
         })
     return lignes
+
+
+def fin_amortissement(lignes: list[dict]) -> int:
+    """Dernière année où l'acheteur rembourse quelque chose (0 s'il ne rembourse jamais).
+    Les années suivantes, il ne paie plus que les intérêts sur la dette gardée et l'entretien."""
+    return max((l["annee"] for l in lignes if l["amortissement"] > 0), default=0)
 
 
 def annee_equilibre(lignes: list[dict]):

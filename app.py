@@ -26,8 +26,9 @@ for _mod in (_model, _marche, _graphique, _validation):   # évite qu'une ancien
 from graphique import graphique_anime
 from marche import CSS as CSS_MARCHE, bandeau, serie_bns, taux_hypothecaires, taux_rss
 from validation import calcul_main_annee1, tests_coherence
-from model import (Hypotheses, amortissement_minimum, annee_equilibre, charges_theoriques, controle_financement,
-                   emprunt_max_revenu, prix_max_apport_20, simuler)
+from model import (DUREE_MAX, Hypotheses, amortissement_minimum, annee_equilibre, budget_remboursement,
+                   charges_theoriques, controle_financement, durees_integral, durees_personnalise,
+                   emprunt_max_revenu, fin_amortissement, plan_minimum, prix_max_apport_20, simuler)
 
 st.set_page_config(page_title="Acheter ou louer à Genève ?", page_icon="🏠", layout="wide")
 
@@ -252,7 +253,7 @@ def sources_et_methode():
 | Frais de vente | 3 % du prix | Pratique du marché | Commission de courtage usuelle (2 à 3 %). |
 | Entretien | 1 % de la valeur / an | Règles des banques suisses (p. ex. calculateur UBS) | Valeur utilisée par les banques pour les frais d'entretien. |
 | Casatax (résidence principale) | −{PARAMS["casatax_reduction"]:,.0f} CHF de droits d'enregistrement si prix ≤ {PARAMS["casatax_plafond"]:,.0f} CHF | Loi genevoise sur les droits d'enregistrement, art. 8A ; règlement rsGE D 3 30.03 (montants 2026) | Réduction = min(20 924 CHF ; 3 % du prix). La réduction de moitié des frais de cédule hypothécaire n'est pas comptée (calcul prudent). |
-| Règles de financement | 20 % d'apport, charges ≤ 1/3 du revenu au taux théorique de 5 %, dette ramenée à 2/3 du prix en 15 ans | Directives de l'Association suisse des banquiers ; calculateur UBS | Appliquées telles quelles dans « Votre financement est-il possible ? ». |
+| Règles de financement | 20 % d'apport, charges ≤ 1/3 du revenu au taux théorique de 5 %, dette ramenée à 2/3 du prix en 15 ans | Directives de l'Association suisse des banquiers ; calculateur UBS | Appliquées telles quelles dans « Votre financement est-il possible ? » et dans le choix de la stratégie de remboursement. |
 | Bandeau défilant | SARON, obligations 10 ans, EUR/CHF, USD/CHF, GBP/CHF | BNS, flux « taux actuels » (SARON, R10) et série *devkum* | Dernières valeurs publiées, relues toutes les 3 heures. |
 
 **Préparation des données** : chaque paramètre est calculé à partir des chiffres bruts publiés par les sources (formules ci-dessus). Cliquez sur **« Voir les données »** pour afficher les données brutes, les calculs et les liens vers les sources.
@@ -262,6 +263,7 @@ def sources_et_methode():
 - **Frais d'achat** : droits d'enregistrement, registre foncier et notaire, moins Casatax si le logement est une résidence principale sous le plafond.
 - **Même budget** : chaque année, celui dont le logement coûte le moins place la différence au rendement de l'épargne.
 - **Acheteur** : paie les intérêts, le remboursement annuel et l'entretien. Patrimoine = valeur du bien − frais de vente − dette restante + épargne placée.
+- **Remboursement (amortissement)** : trois stratégies. *Minimum de la banque* : la dette redescend à 2/3 du prix en 15 ans (rien à rembourser si l'apport atteint 1/3). *Personnalisé* : montant annuel et durée au choix, avec une dette d'au plus 2/3 du prix après 15 ans. *Tout rembourser* : plus de dette à la fin, si le revenu le permet. Une fois le remboursement terminé, l'acheteur ne paie plus que les intérêts sur la dette gardée et l'entretien ; la simulation continue jusqu'à la durée choisie.
 - **Locataire** : paie le loyer, qui augmente chaque année. Patrimoine = épargne placée.
 - **Année d'équilibre** : première année à partir de laquelle le patrimoine de l'acheteur reste supérieur à celui du locataire.
 
@@ -269,6 +271,7 @@ def sources_et_methode():
 - Pas d'impôt sur le revenu ni sur la fortune (valeur locative, déduction des intérêts), pas d'impôt sur le gain immobilier à la revente, pas de 2e pilier. Seuls les droits d'enregistrement (avec Casatax) sont comptés.
 - Frais liés à la cédule hypothécaire (inscription du gage) non comptés ; la réduction Casatax suppose d'habiter le logement au moins 3 ans.
 - Taux hypothécaire constant (renouvellement supposé au même taux).
+- Amortissement direct, du même montant chaque année (pas d'amortissement indirect par le 3e pilier).
 - Hausses des prix et des loyers constantes, tirées du passé : elles ne prédisent pas l'avenir.
 - Pas de risque : le rendement du placement et la hausse des prix sont appliqués chaque année comme s'ils étaient garantis.
 - Le logement acheté et le logement loué sont supposés comparables : c'est à l'utilisateur de choisir deux logements équivalents.
@@ -309,7 +312,8 @@ def chf(x: float) -> str:
 # ---------------------------------------------------------------- Démo
 DEMO = {"prix": 1_200_000, "loyer": 2_700, "revenu": 220_000, "apport": 240_000,
         "epargne": 300_000}
-CLES_REMB = ("pct_remb", "_pct_remb_min", "annees_remb")
+CLES_REMB = ("strategie", "amort_perso", "_amort_perso_min", "annees_perso", "annees_tout")
+STRATEGIES = {"Minimum de la banque": "minimum", "Personnalisé": "personnalise", "Tout rembourser": "integral"}
 
 
 def _reset_remb():
@@ -413,65 +417,93 @@ taux = sb.number_input("Taux hypothécaire (%)", min_value=0.0, max_value=15.0,
                        help=f"Taux moyen des nouvelles hypothèques publié par la BNS ({MOIS_TAUX}). "
                             "Modifiez-le si votre banque vous propose un autre taux.")
 amort_min = amortissement_minimum(prix, emprunt) if prix and emprunt is not None else None
-sb.markdown("**Combien du prêt voulez-vous rembourser ?**")
-pct_remb, annees_remb, amort, duree_amort = 0.0, 15, 0.0, 15
+sb.markdown("**Comment voulez-vous rembourser le prêt ?**")
+amort, duree_amort = 0.0, 0
 if emprunt:
-    seuil = 2 / 3 * prix                                   # la dette doit redescendre à 2/3 du prix
-    pct_min = max(0.0, (emprunt - seuil) / emprunt * 100)
-    pct_min = int(-(-pct_min * 10 // 1)) / 10               # arrondi au 0,1 % supérieur
-    # au maximum : ce que le revenu permet de rembourser en 40 ans (charges théoriques ≤ 1/3 du revenu)
-    budget = (revenu / 3 - 0.01 * prix - 0.05 * emprunt) if revenu else None
-    pct_max = 100.0 if budget is None else min(100.0, max(40 * budget / emprunt * 100, 0))
-    pct_max = max(int(pct_max * 10) / 10, pct_min)            # arrondi au 0,1 % inférieur
-    valeur_auto("pct_remb", pct_min)
-    ss["pct_remb"] = min(ss["pct_remb"], pct_max)
-    if pct_min < pct_max:
-        pct_remb = sb.slider("Part du prêt à rembourser (%)", min_value=pct_min, max_value=pct_max, step=0.1,
-                             format="%.1f %%", key="pct_remb",
-                             help="Minimum : la dette redescend à 2/3 du prix (règle des banques suisses). "
-                                  "100 % : vous remboursez tout le prêt.")
-    else:
-        pct_remb = pct_min
-    if pct_max <= pct_min and pct_min < 100:
-        sb.caption("Avec votre revenu, vous ne pouvez pas rembourser plus que le minimum.")
-    elif pct_max < 100:
-        sb.caption(f"Avec votre revenu, vous pouvez rembourser au maximum {pct_max:.1f} % du prêt "
-                   "(en 40 ans, charges ≤ 1/3 du revenu).")
-    # au minimum, on rembourse exactement ce qu'il faut pour revenir à 2/3 du prix
-    montant_remb = max(emprunt - seuil, 0) if pct_remb <= pct_min else emprunt * pct_remb / 100
-    montant_remb = min(montant_remb, emprunt)
-    if montant_remb > 0:
-        sb.caption(f"➡️ Vous remboursez **{chf(montant_remb)}** ; "
-                   + ("il ne restera plus de dette." if montant_remb >= emprunt - 0.5 else
-                      f"il restera {chf(emprunt - montant_remb)} de dette"
-                      + (" (le minimum : 2/3 du prix)." if pct_remb <= pct_min else ".")))
+    seuil = 2 / 3 * prix                                   # la dette doit redescendre à 2/3 du prix en 15 ans
+    excedent = max(emprunt - seuil, 0)                     # = hypothèque de 2e rang
+    budget = budget_remboursement(prix, emprunt, revenu)   # remboursement max. pour charges ≤ 1/3 du revenu
+    if ss.get("strategie") not in STRATEGIES:
+        ss["strategie"] = "Minimum de la banque"
+    strategie = STRATEGIES[sb.radio(
+        "Stratégie de remboursement", list(STRATEGIES), key="strategie",
+        help="Minimum de la banque : la dette redescend à 2/3 du prix en 15 ans, puis vous ne payez plus que les intérêts. "
+             "Personnalisé : vous choisissez le montant par an et la durée (en respectant la règle des 2/3 en 15 ans). "
+             "Tout rembourser : plus aucune dette à la fin, si votre revenu le permet.")]
 
-    if montant_remb > 0:
-        # au plus lent : la partie au-dessus de 2/3 du prix doit être remboursée en 15 ans
-        n_max = min(40, int(15 * montant_remb / (emprunt - seuil) + 1e-9)) if emprunt > seuil else 40
-        # au plus vite : les charges théoriques doivent rester ≤ 1/3 du revenu
-        n_min = max(1, int(-(-montant_remb // budget))) if budget and budget > 0 else 1
-        n_min = min(n_min, n_max)
-        if ss.get("annees_remb") is None:
-            ss["annees_remb"] = min(15, n_max) if n_min <= 15 else n_min
-        ss["annees_remb"] = min(max(ss["annees_remb"], n_min), n_max)
-        if n_min < n_max:
-            annees_remb = sb.slider("En combien d'années ?", min_value=n_min, max_value=n_max, key="annees_remb",
-                                    help=f"Au plus {n_max} ans (règle des 2/3 en 15 ans)"
-                                         + (f", au moins {n_min} ans (sinon trop lourd pour votre revenu)." if n_min > 1 else "."))
+    if strategie == "minimum":
+        amort, duree_amort = plan_minimum(prix, emprunt)
+        if amort > 0:
+            sb.caption(f"➡️ **{chf(amort)} par an pendant 15 ans** : la dette redescend de {chf(emprunt)} "
+                       f"à {chf(seuil)} (2/3 du prix). Dès l'année 16, vous ne payez plus que les intérêts "
+                       f"sur {chf(seuil)}.")
         else:
-            annees_remb = n_max
-            sb.caption(f"Durée imposée : **{n_max} ans**.")
-        amort, duree_amort = montant_remb / annees_remb, annees_remb
-        sb.caption(f"➡️ **{chf(amort)} par an pendant {annees_remb} ans**"
-                   + (", puis plus de dette." if montant_remb >= emprunt - 0.5 else ", puis on garde le reste de la dette."))
-    else:
-        sb.caption("➡️ Pas de remboursement obligatoire : la dette est déjà sous 2/3 du prix.")
+            sb.caption(f"➡️ Votre apport atteint déjà 1/3 du prix : **pas d'amortissement obligatoire**. "
+                       f"Vous payez seulement les intérêts sur {chf(emprunt)}.")
+
+    elif strategie == "personnalise":
+        a_lo = int(-(-amort_min // 1))                     # minimum de la banque, arrondi au franc supérieur
+        a_hi = int(min(budget, emprunt) if budget is not None else emprunt)
+        a_hi = max(a_hi, a_lo)
+        valeur_auto("amort_perso", a_lo)
+        ss["amort_perso"] = min(ss["amort_perso"], a_hi)
+        if a_lo < a_hi:
+            amort = sb.slider("Remboursement par an (CHF)", min_value=a_lo, max_value=a_hi, step=100, key="amort_perso",
+                              help=f"Au moins {chf(a_lo)} (règle des 2/3 en 15 ans)"
+                                   + (f", au plus {chf(a_hi)} (charges ≤ 1/3 du revenu)." if budget is not None else "."))
+        else:
+            amort = float(a_lo)
+            sb.caption(f"Montant imposé par la banque et votre revenu : **{chf(amort)} par an**.")
+        if 0 < amort_min and amort <= a_lo:
+            amort = amort_min                              # au minimum : exactement ce qu'il faut pour revenir à 2/3
+        if amort > 0:
+            n_lo, n_hi = durees_personnalise(prix, emprunt, amort)
+            if ss.get("annees_perso") is None:
+                ss["annees_perso"] = min(max(15, n_lo), n_hi)
+            ss["annees_perso"] = min(max(ss["annees_perso"], n_lo), n_hi)
+            if n_lo < n_hi:
+                duree_amort = sb.slider("Pendant combien d'années ?", min_value=n_lo, max_value=n_hi, key="annees_perso",
+                                        help=(f"Au moins {n_lo} ans pour que la dette soit à 2/3 du prix après 15 ans. "
+                                              if excedent > 0 else "")
+                                             + f"Au plus {n_hi} ans (au-delà, le prêt serait déjà remboursé).")
+            else:
+                duree_amort = n_hi
+                sb.caption(f"Durée imposée : **{n_hi} ans**.")
+            garde = max(emprunt - amort * duree_amort, 0)
+            sb.caption(f"➡️ **{chf(amort)} par an pendant {duree_amort} ans**. "
+                       + (f"Dès l'année {duree_amort + 1}, vous ne payez plus que les intérêts sur **{chf(garde)}**."
+                          if garde > 0.5 else "Ensuite, il ne reste plus de dette."))
+        else:
+            sb.caption(f"➡️ Vous ne remboursez rien : vous payez seulement les intérêts sur {chf(emprunt)}.")
+
+    else:  # tout rembourser
+        n_lo, n_hi = durees_integral(prix, emprunt, revenu)
+        if n_lo > n_hi:
+            duree_amort = n_hi
+            sb.markdown(f'<div class="aide ko">✗ Avec votre revenu, tout rembourser prendrait au moins '
+                        f'{"plus de " + str(DUREE_MAX) if n_lo > DUREE_MAX else n_lo} ans '
+                        f'(charges ≤ 1/3 du revenu), alors que la banque exige 2/3 du prix en 15 ans '
+                        f'(au plus {n_hi} ans pour tout rembourser). Choisissez une autre stratégie.</div>',
+                        unsafe_allow_html=True)
+        else:
+            if ss.get("annees_tout") is None:
+                ss["annees_tout"] = min(max(25, n_lo), n_hi)
+            ss["annees_tout"] = min(max(ss["annees_tout"], n_lo), n_hi)
+            if n_lo < n_hi:
+                duree_amort = sb.slider("En combien d'années ?", min_value=n_lo, max_value=n_hi, key="annees_tout",
+                                        help=(f"Au moins {n_lo} ans (sinon trop lourd pour votre revenu). " if n_lo > 1 else "")
+                                             + f"Au plus {n_hi} ans"
+                                             + (" (règle des 2/3 en 15 ans)." if n_hi < DUREE_MAX else "."))
+            else:
+                duree_amort = n_hi
+                sb.caption(f"Durée imposée : **{n_hi} ans**.")
+        amort = emprunt / duree_amort
+        sb.caption(f"➡️ **{chf(amort)} par an pendant {duree_amort} ans** : plus aucune dette "
+                   f"après l'année {duree_amort}.")
 aide_remb = sb.empty()
-amort_min = amortissement_minimum(prix, emprunt) if prix and emprunt is not None else None
 
 sb.header("4. Votre projet")
-horizon = sb.slider("Combien d'années comptez-vous rester ?", 1, 40, 30, key="horizon")
+horizon = sb.slider("Combien d'années comptez-vous rester ?", 1, DUREE_MAX, 30, key="horizon")
 # Casatax (Genève) : automatique dès qu'on reste au moins 3 ans (résidence principale)
 residence = horizon >= 3
 if prix:
@@ -618,8 +650,10 @@ c1.metric("Votre apport", chf(fin["apport"]))
 c2.metric("Frais d'achat", chf(fin["frais"]),
           f"−{chf(fin['casatax'])} grâce à Casatax" if fin["casatax"] else None, delta_color="inverse")
 c3.metric("Hypothèque", chf(h.emprunt))
-c4.metric("Remboursement / an", chf(h.amort_annuel),
-          help="Montant remboursé chaque année, choisi dans « Combien du prêt voulez-vous rembourser ? ».")
+c4.metric(f"Remboursement / an ({h.duree_amort} ans)" if h.amort_annuel > 0 else "Remboursement / an",
+          chf(h.amort_annuel),
+          help="Montant remboursé chaque année, selon la stratégie choisie dans « Comment voulez-vous rembourser le prêt ? ». "
+               "Ensuite, on ne paie plus que les intérêts sur la dette gardée.")
 
 if fin["casatax"]:
     st.markdown(f'<div class="check ok" style="margin:8px 0">✓ <b>Casatax</b> : comme résidence principale à moins de '
@@ -668,19 +702,26 @@ c2.metric("Loyer mensuel (1re année)", chf(loyer))
 c3.metric(f"Patrimoine après {horizon} ans", f"{chf(fin_h['patrimoine_acheteur'])}",
           f"{chf(fin_h['ecart'])} vs location", delta_color="normal")
 
-apres = next((l for l in lignes if l["amortissement"] == 0 and l["annee"] > 1), None)
-if apres:
+fin_amort = fin_amortissement(lignes)           # dernière année de remboursement (0 = aucun)
+if fin_amort == 0:
+    st.caption(f"Aucun amortissement : chaque année, l'acheteur paie seulement les intérêts sur {chf(h.emprunt)} "
+               "et l'entretien. La dette est remboursée avec le prix de vente si vous vendez.")
+elif fin_amort < horizon:
+    apres = lignes[fin_amort]                   # première année sans remboursement
     debut = (f"À partir de l'année {apres['annee']}, les remboursements sont terminés : le coût de l'acheteur "
              f"descend à environ {chf(apres['cout_acheteur'] / 12)} par mois "
              f"({'intérêts + entretien' if apres['dette'] > 1 else 'entretien seulement'}), "
              f"contre un loyer d'environ {chf(apres['loyer'] / 12)} cette année-là. ")
     if apres["dette"] > 1:
-        fin = (f"La dette restante ({chf(apres['dette'])}) n'a pas besoin d'être remboursée : en Suisse, "
-               "on la garde en général, et on la rembourse avec le prix de vente si on vend. "
-               "Pour tout rembourser, mettez 100 % dans « Combien du prêt voulez-vous rembourser ? ».")
+        texte_fin = (f"Vous ne payez plus que les intérêts sur la dette gardée ({chf(apres['dette'])}) : en Suisse, "
+                     "on la garde en général, et on la rembourse avec le prix de vente si on vend. "
+                     "Pour la rembourser aussi, choisissez « Tout rembourser » ou « Personnalisé ».")
     else:
-        fin = "Le prêt est entièrement remboursé : il n'y a plus d'intérêts à payer."
-    st.caption(debut + fin)
+        texte_fin = "Le prêt est entièrement remboursé : il n'y a plus d'intérêts à payer."
+    st.caption(debut + texte_fin)
+else:
+    st.caption(f"Le remboursement dure {h.duree_amort} ans, au moins jusqu'à la fin de la période simulée : "
+               f"la dette restante ({chf(fin_h['dette'])}) est remboursée avec le prix de vente.")
 
 # ---------------------------------------------------------------- Graphiques
 section(3, "L'évolution année par année")
@@ -724,18 +765,67 @@ if eq:
     couches.append(alt.Chart(seuil).mark_text(align="left", dx=6, dy=-6, color=TEXTE2, fontSize=12)
                    .encode(x="annee:Q", y=alt.value(12), text="txt:N"))
 
-onglet1, onglet2, onglet3, onglet4 = st.tabs(["📈 Patrimoine", "📊 Écart par année", "🔀 Scénarios", "📋 Tableau"])
+onglet1, onglet_dep, onglet2, onglet3, onglet4 = st.tabs(
+    ["📈 Patrimoine", "💸 Dépenses mensuelles", "📊 Écart par année", "🔀 Scénarios", "📋 Tableau"])
 
 with onglet1:
     components.html(graphique_anime(df["annee"], df["patrimoine_acheteur"], df["patrimoine_locataire"], eq),
                     height=470)
     st.caption("Ce graphique montre ce que vous possédez (votre patrimoine), pas ce que vous payez : "
-               "le loyer et les mensualités sont dans l'onglet « Tableau ». Patrimoine net si vous vendez (ou arrêtez de louer) à la fin de chaque année. "
+               "le loyer et les mensualités sont dans l'onglet « Dépenses mensuelles ». Patrimoine net si vous vendez (ou arrêtez de louer) à la fin de chaque année. "
                "Les courbes se redessinent à chaque simulation ; passez la souris pour voir les montants.")
+
+with onglet_dep:
+    dep = pd.DataFrame({"annee": df["annee"], "Acheter": df["cout_acheteur"] / 12, "Louer": df["loyer"] / 12,
+                        "interets": df["interets"] / 12, "amortissement": df["amortissement"] / 12,
+                        "entretien": df["entretien"] / 12})
+    dep["difference"] = dep["Louer"] - dep["Acheter"]
+    dep["place"] = dep["difference"].map(lambda v: "l'acheteur" if v > 0 else "le locataire")
+    dep_long = dep.melt(id_vars="annee", value_vars=["Acheter", "Louer"], var_name="option", value_name="mensuel")
+    survol_dep = alt.selection_point(fields=["annee"], nearest=True, on="mouseover", empty=False)
+    base_dep = alt.Chart(dep_long).encode(
+        x=alt.X("annee:Q", title="Années", axis=alt.Axis(tickMinStep=1, format="d")),
+        y=alt.Y("mensuel:Q", title="Dépense mensuelle (CHF)", axis=alt.Axis(format=",.0f"),
+                scale=alt.Scale(zero=True)),
+        color=alt.Color("option:N", scale=couleurs, legend=alt.Legend(title=None, orient="top", direction="horizontal")),
+    )
+    couches_dep = [
+        base_dep.mark_line(strokeWidth=2.5),
+        base_dep.mark_point(filled=True, size=70, stroke="#2b2e34", strokeWidth=2).encode(
+            opacity=alt.condition(survol_dep, alt.value(1), alt.value(0))),
+        alt.Chart(dep).mark_rule(strokeWidth=16, color="#ffffff").encode(
+            x="annee:Q",
+            opacity=alt.condition(survol_dep, alt.value(0.08), alt.value(0)),
+            tooltip=[alt.Tooltip("annee:Q", title="Année"),
+                     alt.Tooltip("Acheter:Q", title="Acheteur (CHF/mois)", format=",.0f"),
+                     alt.Tooltip("interets:Q", title="  dont intérêts", format=",.0f"),
+                     alt.Tooltip("amortissement:Q", title="  dont amortissement", format=",.0f"),
+                     alt.Tooltip("entretien:Q", title="  dont entretien", format=",.0f"),
+                     alt.Tooltip("Louer:Q", title="Locataire (CHF/mois)", format=",.0f"),
+                     alt.Tooltip("place:N", title="Place la différence")],
+        ).add_params(survol_dep),
+    ]
+    if 0 < fin_amort < horizon:
+        repere = pd.DataFrame({"annee": [fin_amort + 0.5],
+                               "txt": [f"Fin de l'amortissement (après l'année {fin_amort})"]})
+        couches_dep.insert(0, alt.Chart(repere).mark_rule(strokeDash=[5, 5], color=TEXTE2).encode(x="annee:Q"))
+        couches_dep.append(alt.Chart(repere).mark_text(align="left", dx=6, color=TEXTE2, fontSize=12)
+                           .encode(x="annee:Q", y=alt.value(12), text="txt:N"))
+    st.altair_chart(style(alt.layer(*couches_dep).properties(height=380)), use_container_width=True)
+    if 0 < fin_amort < horizon:
+        dette_gardee = lignes[fin_amort]["dette"]
+        st.caption(f"Pendant les {fin_amort} premières années, l'acheteur paie intérêts + amortissement + entretien. "
+                   + (f"Ensuite (ligne pointillée), il ne paie plus que les intérêts sur {chf(dette_gardee)} et l'entretien. "
+                      if dette_gardee > 1 else "Ensuite (ligne pointillée), le prêt est remboursé : il ne paie plus que l'entretien. ")
+                   + "Le loyer, lui, continue d'augmenter chaque année. "
+                   "Chaque année, celui qui dépense le moins place la différence : c'est ce qui fait évoluer le patrimoine.")
+    else:
+        st.caption("Acheteur : intérêts + amortissement + entretien. Locataire : loyer, qui augmente chaque année. "
+                   "Chaque année, celui qui dépense le moins place la différence : c'est ce qui fait évoluer le patrimoine.")
 
 with onglet2:
     ecart = large.assign(gagnant=lambda d: d["ecart"].map(lambda v: "Acheter" if v >= 0 else "Louer"))
-    barres = alt.Chart(ecart).mark_bar(cornerRadiusEnd=4, size=14).encode(
+    barres = alt.Chart(ecart).mark_bar(cornerRadiusEnd=4, size=14 if horizon <= 40 else max(4, 560 // horizon)).encode(
         x=alt.X("annee:Q", title="Années", axis=alt.Axis(tickMinStep=1, format="d")),
         y=alt.Y("ecart:Q", title="Avance de l'achat sur la location (CHF)", axis=alt.Axis(format="~s")),
         color=alt.Color("gagnant:N", scale=couleurs, legend=alt.Legend(title="Plus rentable", orient="top", direction="horizontal")),

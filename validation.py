@@ -6,7 +6,7 @@ Validation du modèle :
 
 from dataclasses import replace
 
-from model import annee_equilibre, simuler
+from model import annee_equilibre, fin_amortissement, simuler
 
 
 def chf(x):
@@ -77,6 +77,17 @@ def tests_coherence(h):
     tests.append((f"La dette finale vaut l'emprunt moins tout ce qui a été remboursé ({chf(h.emprunt)} − {chf(rembourse)})",
                   abs(base[-1]["dette"] - (h.emprunt - rembourse)) < 1))
     tests.append(("La dette ne devient jamais négative", all(l["dette"] >= -1e-6 for l in base)))
+    n = fin_amortissement(base)
+    if n:
+        dette_15 = base[min(15, T) - 1]["dette"]
+        tests.append((f"Règle des banques : après 15 ans, la dette ({chf(dette_15)}) est au plus 2/3 du prix",
+                      min(15, T) < 15 or dette_15 <= 2 / 3 * h.prix + 1))
+    if 0 < n < T:
+        apres = base[n:]
+        tests.append((f"Après la fin de l'amortissement (année {n}), l'acheteur ne paie plus que intérêts + entretien",
+                      all(abs(l["cout_acheteur"] - l["interets"] - l["entretien"]) < 1e-6 for l in apres)))
+        tests.append(("Après la fin de l'amortissement, la dette ne change plus",
+                      all(abs(l["dette"] - base[n - 1]["dette"]) < 1e-6 for l in apres)))
     eq = annee_equilibre(base)
     tests.append(("L'année d'équilibre est bien la première année où l'achat reste devant jusqu'à la fin",
                   eq is None or (base[eq - 1]["ecart"] >= 0 and (eq == 1 or base[eq - 2]["ecart"] < 0))))
