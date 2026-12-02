@@ -71,7 +71,7 @@ st.markdown("""
   font-family: 'Inter', -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif !important;
   letter-spacing: -0.005em;}
 .hero h1 {letter-spacing: -0.02em; font-weight: 800;}
-.footer {margin-top: 48px; padding: 18px 22px; border-radius: 14px; background: rgba(30,33,38,.90);
+.footer {margin-top: 0; padding: 18px 22px; border-radius: 14px; background: rgba(30,33,38,.90);
          border: 1px solid #474c55; color: #b0b0b0; font-size: .82rem; line-height: 1.55;}
 .footer b {color: #efefef;}
 .block-container {padding-top: 2rem; max-width: 1150px;}
@@ -80,15 +80,30 @@ header[data-testid="stHeader"], [data-testid="stAppViewContainer"], [data-testid
 .stApp {background:
          linear-gradient(rgba(20,22,26,.18), rgba(20,22,26,.30)),
          url("https://upload.wikimedia.org/wikipedia/commons/thumb/1/1e/Jet_d%27eau_from_Lake_Geneva.jpg/1920px-Jet_d%27eau_from_Lake_Geneva.jpg") center 35% / cover fixed no-repeat, #2b2e34;}
-.hero {position: relative; color: #fff; border-radius: 20px; padding: 46px 38px 40px 38px;
-       margin-bottom: 26px; min-height: 270px; overflow: hidden;
+.hero {position: relative; color: #fff; border-radius: 20px; padding: 40px 38px 36px 38px;
+       margin-bottom: 22px; min-height: 220px; overflow: hidden;
        background: linear-gradient(100deg, rgba(10,28,52,.70) 0%, rgba(10,28,52,.35) 50%, rgba(10,28,52,0) 100%);
        border: 1px solid rgba(255,255,255,.18); backdrop-filter: blur(1px);
        box-shadow: 0 10px 30px rgba(0,0,0,.25);}
-.block-container p, .block-container span, .block-container label {text-shadow: 0 1px 6px rgba(0,0,0,.55);}
-.section {background: rgba(30,33,38,.82); border-radius: 14px; padding: 8px 16px 8px 8px; width: fit-content;}
-div[data-baseweb="tab-list"] {background: rgba(30,33,38,.85); border-radius: 12px; padding: 4px 8px;}
-div[data-baseweb="tab-panel"] {background: rgba(30,33,38,.90); border-radius: 14px; padding: 16px 18px;}
+/* Panneaux : chaque section sur un fond sombre, la photo reste visible autour */
+[data-testid="stMain"] div[class*="st-key-panneau-"] {
+  background: rgba(24,27,32,.90); border: 1px solid rgba(255,255,255,.09); border-radius: 20px;
+  padding: 22px 26px 24px 26px; margin-bottom: 22px; backdrop-filter: blur(8px);
+  box-shadow: 0 18px 40px rgba(0,0,0,.28);}
+[data-testid="stMain"] div[class*="st-key-panneau-"] p {text-shadow: none;}
+.section {background: none; padding: 0; width: auto;}
+div[data-baseweb="tab-list"] {background: rgba(255,255,255,.04); border-radius: 12px; padding: 4px 8px; gap: 2px;}
+div[data-baseweb="tab-panel"] {background: transparent; border-radius: 0; padding: 16px 2px 4px 2px;}
+/* Textes explicatifs : lignes moins longues, plus lisibles */
+[data-testid="stMain"] div[data-testid="stCaptionContainer"] p {color: #c3c7ce; line-height: 1.55; max-width: 82ch;}
+/* Cartes : titres, montants et variations sur plusieurs lignes plutôt que coupés par « … » */
+[data-testid="stMain"] div[data-testid="stMetric"] {height: 100%;}
+[data-testid="stMain"] div[data-testid="stMetricLabel"], [data-testid="stMain"] div[data-testid="stMetricLabel"] *,
+[data-testid="stMain"] div[data-testid="stMetricDelta"], [data-testid="stMain"] div[data-testid="stMetricDelta"] * {
+  white-space: normal !important; overflow: visible !important; text-overflow: clip !important;}
+[data-testid="stMain"] div[data-testid="stMetricValue"], [data-testid="stMain"] div[data-testid="stMetricValue"] * {
+  overflow: visible !important; text-overflow: clip !important;}
+[data-testid="stMain"] div[data-testid="stMetricValue"] {font-size: clamp(1.15rem, 1.9vw, 1.55rem);}
 div[data-testid="stExpander"] details {background: rgba(30,33,38,.90); border-radius: 12px;}
 div[data-testid="stAlert"] {background: rgba(30,33,38,.88); border-radius: 12px;}
 .hero h1, .hero p {text-shadow: 0 2px 10px rgba(0,0,0,.45);}
@@ -99,7 +114,7 @@ div[data-testid="stAlert"] {background: rgba(30,33,38,.88); border-radius: 12px;
 .chips {margin-top: 16px;}
 .chip {display: inline-block; background: rgba(255,255,255,.14); color: #fff; border-radius: 999px;
        padding: 4px 12px; font-size: .82rem; margin: 0 6px 6px 0;}
-.section {display: flex; align-items: center; gap: 12px; margin: 30px 0 12px 0;}
+.section {display: flex; align-items: center; gap: 12px; margin: 0 0 16px 0;}
 .section .num {background: #24364d; color: #8cc0f5; font-weight: 700; border-radius: 10px;
                width: 34px; height: 34px; display: flex; align-items: center; justify-content: center;}
 .section .titre {font-size: 1.35rem; font-weight: 700; color: #efefef;}
@@ -111,9 +126,11 @@ div[data-testid="stMetricValue"] {font-size: 1.55rem; color: #efefef;}
 .check {border-radius: 12px; padding: 10px 14px; font-size: .92rem; border: 1px solid;}
 .check.ok {background: #1f3a2a; border-color: #1f5a37; color: #8be0a9;}
 .check.ko {background: #4a2526; border-color: #6b2a2c; color: #f5a3a3;}
-.verdict {border-radius: 16px; padding: 22px 26px; margin: 4px 0 18px 0; border: 1px solid #474c55;}
-.verdict .big {font-size: 1.6rem; font-weight: 700; color: #efefef; line-height: 1.25;}
-.verdict .small {color: #b5b5b5; margin-top: 6px; font-size: 1rem;}
+.verdict {border-radius: 16px; padding: 28px 30px; margin: 0 0 20px 0; border: 1px solid #474c55;}
+.verdict .big {font-size: clamp(1.5rem, 2.8vw, 2.15rem); font-weight: 800; color: #fff; line-height: 1.18;
+               letter-spacing: -0.02em; max-width: 26ch;}
+.verdict .small {color: #c9d3df; margin-top: 10px; font-size: 1.05rem; max-width: 70ch; line-height: 1.5;}
+.verdict .small b {color: #fff; font-size: 1.12em;}
 .verdict.achat {background: #24364d; border-left: 6px solid #338ced;}
 .verdict.loc {background: #45301f; border-left: 6px solid #e76624;}
 .etapes {display: grid; grid-template-columns: repeat(3, 1fr); gap: 14px; margin-top: 6px;}
@@ -306,8 +323,8 @@ def sources_et_methode():
 
 
 def pied_de_page():
-    st.markdown("<div style='height:24px'></div>", unsafe_allow_html=True)
-    c1, c2, c3, _ = st.columns([1, 1, 1.3, 0.7])
+    panneau("outils")
+    c1, c2, c3 = st.columns([1, 1, 1.3])
     if c1.button("Voir les données", use_container_width=True, key="btn_donnees"):
         fenetre_donnees()
     h_courant = globals().get("h")
@@ -317,6 +334,7 @@ def pied_de_page():
     if c3.button("Comparer avec les autres outils", use_container_width=True, key="btn_comp"):
         fenetre_comparaison()
     sources_et_methode()
+    fermer_panneau()
     st.markdown(f"""
 <div class="footer">
   <b>Avertissement.</b> Cet outil a été développé à des fins pédagogiques dans le cadre d'un projet universitaire.
@@ -326,7 +344,25 @@ def pied_de_page():
   Données : Banque nationale suisse, Office cantonal de la statistique (Genève). Taux hypothécaires : {MOIS_TAUX}.
 </div>""", unsafe_allow_html=True)
 
+_PANNEAUX = []
+
+
+def panneau(nom):
+    """Ouvre un panneau (fond sombre, lisible sur la photo) ; ferme le précédent.
+    Tout ce qui est affiché ensuite avec st.… va dans ce panneau. La barre latérale n'est pas concernée."""
+    fermer_panneau()
+    c = st.container(key=f"panneau-{nom}")
+    c.__enter__()
+    _PANNEAUX.append(c)
+
+
+def fermer_panneau():
+    while _PANNEAUX:
+        _PANNEAUX.pop().__exit__(None, None, None)
+
+
 def section(num, titre):
+    panneau(f"s{num}")
     st.markdown(f'<div class="section"><div class="num">{num}</div><div class="titre">{titre}</div></div>',
                 unsafe_allow_html=True)
 
