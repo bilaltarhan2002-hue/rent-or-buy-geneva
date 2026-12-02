@@ -739,9 +739,9 @@ else:
 fin_amort = fin_amortissement(lignes)           # dernière année de remboursement (0 = aucun)
 montre_apres = 0 < fin_amort < horizon          # l'amortissement s'arrête pendant la période simulée
 if montre_apres:
-    c1, c_apres, c2, c3 = st.columns(4)
+    c1, c_apres, c2 = st.columns(3)
 else:
-    c1, c2, c3 = st.columns(3)
+    c1, c2 = st.columns(2)
 c1.metric("Coût mensuel si vous achetez (1re année)", chf(lignes[0]["cout_acheteur"] / 12),
           help="1re année : intérêts + remboursement + entretien, divisés par 12. "
                "Ce coût change ensuite : voir l'onglet « Dépenses mensuelles ».")
@@ -754,8 +754,19 @@ if montre_apres:
                          if l_apres["dette"] > 1 else "Prêt remboursé : seulement l'entretien.")
                         + f" Baisse par rapport à l'année {fin_amort}, la dernière année de remboursement.")
 c2.metric("Loyer mensuel (1re année)", chf(loyer))
+c3, c4 = st.columns(2)
 c3.metric(f"Patrimoine après {horizon} ans", f"{chf(fin_h['patrimoine_acheteur'])}",
           f"{chf(fin_h['ecart'])} vs location", delta_color="normal")
+# Part du prix d'achat payée à la fin : apport + tout ce qui a été remboursé (= prix − dette restante)
+rembourse_total = h.emprunt - fin_h["dette"]
+part_payee = (h.prix - fin_h["dette"]) / h.prix
+c4.metric(f"Part du bien payée après {horizon} ans", f"{100 * part_payee:.1f} %".replace(".", ","),
+          f"apport {100 * h.apport / h.prix:.1f} % + remboursé {100 * rembourse_total / h.prix:.1f} %".replace(".", ","),
+          delta_color="off",
+          help=f"Apport {chf(h.apport)} + remboursements {chf(rembourse_total)} = {chf(h.prix - fin_h['dette'])}, "
+               f"sur un prix d'achat de {chf(h.prix)}. "
+               + (f"Il reste {chf(fin_h['dette'])} de dette ({100 * fin_h['dette'] / h.prix:.1f} % du prix)."
+                  .replace(".", ",", 1) if fin_h["dette"] > 1 else "Le prêt est entièrement remboursé."))
 
 if fin_amort == 0:
     st.caption(f"Aucun amortissement : chaque année, l'acheteur paie seulement les intérêts sur {chf(h.emprunt)} "
