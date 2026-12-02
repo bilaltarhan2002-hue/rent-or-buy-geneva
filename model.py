@@ -127,11 +127,11 @@ def plan_minimum(prix: float, emprunt: float) -> tuple[float, int]:
 def durees_personnalise(prix: float, emprunt: float, amort: float) -> tuple[int, int]:
     """Stratégie personnalisée, remboursement annuel `amort` fixé : (durée minimale, durée maximale).
     Minimale : la dette doit être redescendue à 2/3 du prix au plus tard après 15 ans.
-    Maximale : on ne rembourse pas plus que l'emprunt, ni plus de DUREE_MAX ans."""
+    Maximale : le temps de tout rembourser (la dernière année, on ne rembourse que ce qui reste), au plus DUREE_MAX ans."""
     if amort <= 0:
         return 0, 0
     excedent = max(emprunt - 2 / 3 * prix, 0)
-    n_hi = min(DUREE_MAX, _plancher(emprunt / amort))
+    n_hi = min(DUREE_MAX, _plafond(emprunt / amort))
     n_lo = max(1, _plafond(excedent / amort))
     return min(n_lo, n_hi), n_hi
 
@@ -181,8 +181,8 @@ def controle_financement(h: Hypotheses) -> dict:
         )
     if ratio > 1 / 3:
         erreurs.append(f"Charges théoriques trop élevées : {ratio:.1%} du revenu (max. 33,3 %).")
-    if h.amort_annuel * h.duree_amort > h.emprunt + 1:
-        erreurs.append("Vous remboursez plus que le montant emprunté.")
+    if h.amort_annuel > 0 and h.amort_annuel * (h.duree_amort - 1) >= h.emprunt + 1:
+        erreurs.append("Vous remboursez plus que le montant emprunté.")    # la dernière année peut être partielle
     if dette_apres(h, 15) > 2 / 3 * h.prix + 1:
         avertissements.append(
             f"Amortissement inférieur au minimum des banques : après 15 ans, la dette serait de "

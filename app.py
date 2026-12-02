@@ -501,7 +501,9 @@ if emprunt:
                 duree_amort = n_hi
                 sb.caption(f"Durée imposée : **{n_hi} ans**.")
             garde = max(emprunt - amort * duree_amort, 0)
-            sb.caption(f"➡️ **{chf(amort)} par an pendant {duree_amort} ans**. "
+            derniere = emprunt - amort * (duree_amort - 1)          # ce qui reste à rembourser la dernière année
+            sb.caption(f"➡️ **{chf(amort)} par an pendant {duree_amort} ans**"
+                       + (f" (la dernière année : {chf(derniere)}, le solde). " if garde <= 0.5 and derniere < amort - 0.5 else ". ")
                        + (f"Dès l'année {duree_amort + 1}, vous ne payez plus que les intérêts sur **{chf(garde)}**."
                           if garde > 0.5 else "Ensuite, il ne reste plus de dette."))
         else:
