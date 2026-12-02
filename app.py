@@ -791,7 +791,7 @@ c1.metric("Coût mensuel si vous achetez (1re année)", chf(lignes[0]["cout_ache
 if montre_apres:
     l_apres = lignes[fin_amort]                 # première année sans remboursement
     baisse = (lignes[fin_amort - 1]["cout_acheteur"] - l_apres["cout_acheteur"]) / 12
-    c_apres.metric(f"Dès l'année {l_apres['annee']}, vous payez", f"{chf(l_apres['cout_acheteur'] / 12)} / mois",
+    c_apres.metric(f"Dès l'année {l_apres['annee']}, vous payez par mois", chf(l_apres['cout_acheteur'] / 12),
                    f"-{chf(baisse)} par mois", delta_color="inverse",   # signe moins ASCII : Streamlit y reconnaît une baisse
                    help=(f"Plus de remboursement : seulement les intérêts sur {chf(l_apres['dette'])} et l'entretien."
                          if l_apres["dette"] > 1 else "Prêt remboursé : seulement l'entretien.")
