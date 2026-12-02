@@ -98,8 +98,8 @@ div[data-baseweb="tab-panel"] {background: transparent; border-radius: 0; paddin
 [data-testid="stMain"] div[data-testid="stCaptionContainer"] p {color: #c3c7ce; line-height: 1.55; max-width: 82ch;}
 /* Cartes : titres, montants et variations sur plusieurs lignes plutôt que coupés par « … » */
 [data-testid="stMain"] div[data-testid="stMetric"] {height: 100%;}
-[data-testid="stMain"] div[data-testid="stMetricLabel"], [data-testid="stMain"] div[data-testid="stMetricLabel"] *,
-[data-testid="stMain"] div[data-testid="stMetricDelta"], [data-testid="stMain"] div[data-testid="stMetricDelta"] * {
+[data-testid="stMain"] [data-testid="stMetricLabel"], [data-testid="stMain"] [data-testid="stMetricLabel"] *,
+[data-testid="stMain"] [data-testid="stMetricDelta"], [data-testid="stMain"] [data-testid="stMetricDelta"] * {
   white-space: normal !important; overflow: visible !important; text-overflow: clip !important;}
 [data-testid="stMain"] div[data-testid="stMetricValue"], [data-testid="stMain"] div[data-testid="stMetricValue"] * {
   overflow: visible !important; text-overflow: clip !important;}
