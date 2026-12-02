@@ -765,8 +765,115 @@ if eq:
     couches.append(alt.Chart(seuil).mark_text(align="left", dx=6, dy=-6, color=TEXTE2, fontSize=12)
                    .encode(x="annee:Q", y=alt.value(12), text="txt:N"))
 
-onglet1, onglet_dep, onglet2, onglet3, onglet4 = st.tabs(
-    ["📈 Patrimoine", "💸 Dépenses mensuelles", "📊 Écart par année", "🔀 Scénarios", "📋 Tableau"])
+onglet1, onglet_strat, onglet_dep, onglet2, onglet3, onglet4 = st.tabs(
+    ["📈 Patrimoine", "🏦 Stratégies", "💸 Dépenses mensuelles", "📊 Écart par année", "🔀 Scénarios", "📋 Tableau"])
+
+with onglet_strat:
+    if not h.emprunt:
+        st.info("Vous n'empruntez rien : il n'y a pas de stratégie de remboursement à comparer.")
+    else:
+        # Les trois stratégies, avec les chiffres de l'utilisateur (la stratégie choisie garde ses réglages)
+        a_min, n_min = plan_minimum(h.prix, h.emprunt)
+        if strategie == "personnalise":
+            a_pers, n_pers = h.amort_annuel, h.duree_amort
+        else:   # exemple : on continue d'amortir (au moins 1 % de l'emprunt par an) jusqu'à la fin de la période
+            budget_s = budget_remboursement(h.prix, h.emprunt, h.revenu_annuel)
+            a_pers = max(a_min, round(0.01 * h.emprunt, -2))
+            if budget_s is not None:
+                a_pers = max(a_min, min(a_pers, budget_s))
+            lo, hi = durees_personnalise(h.prix, h.emprunt, a_pers)
+            n_pers = min(max(horizon, lo), hi)
+        if strategie == "integral":
+            n_tout = h.duree_amort
+        else:
+            lo, hi = durees_integral(h.prix, h.emprunt, h.revenu_annuel)
+            n_tout = min(max(horizon, lo), hi)
+        variantes = [("Minimum (2e rang)", a_min, n_min), ("Personnalisé", a_pers, n_pers),
+                     ("Tout rembourser", h.emprunt / n_tout, n_tout)]
+        COUL_STRAT = {"Minimum (2e rang)": BLEU, "Personnalisé": "#3fae6b", "Tout rembourser": "#a07ce8",
+                      "Location": ORANGE}
+        res, recap = {}, []
+        for nom, a_s, n_s in variantes:
+            hv = Hypotheses(**{**h.__dict__, "amort_annuel": a_s, "duree_amort": n_s})
+            ll = simuler(hv)
+            res[nom] = ll
+            ok_s = controle_financement(hv)["ok"]
+            e_s = annee_equilibre(ll)
+            recap.append({
+                "Stratégie": nom + ("" if ok_s else " ⚠"),
+                "Remboursement": f"{chf(a_s)} / an pendant {n_s} ans" if a_s > 0 else "aucun",
+                "Ensuite : intérêts sur": chf(hv.dette_gardee) if n_s <= horizon else "—",
+                f"Dette après {horizon} ans": chf(ll[-1]["dette"]),
+                f"Patrimoine après {horizon} ans": chf(ll[-1]["patrimoine_acheteur"]),
+                "Écart vs location": f"{'+' if ll[-1]['ecart'] >= 0 else '−'}{chf(abs(ll[-1]['ecart']))}",
+                "Acheter gagne après": f"{e_s} ans" if e_s else "jamais",
+            })
+        ref = res["Minimum (2e rang)"]
+        cles = {"Minimum (2e rang)": "m", "Personnalisé": "p", "Tout rembourser": "t"}
+        large_s = pd.DataFrame({"annee": [l["annee"] for l in ref],
+                                **{c: [l["patrimoine_acheteur"] for l in res[n]] for n, c in cles.items()},
+                                **{"d" + c: [l["dette"] for l in res[n]] for n, c in cles.items()},
+                                "loc": [l["patrimoine_locataire"] for l in ref]})
+        # le patrimoine du locataire dépend aussi de la stratégie (il place la différence) : on montre celui du minimum
+        pat = pd.DataFrame([{"annee": l["annee"], "option": n, "valeur": l["patrimoine_acheteur"]}
+                            for n in cles for l in res[n]]
+                           + [{"annee": l["annee"], "option": "Location", "valeur": l["patrimoine_locataire"]}
+                              for l in ref])
+        echelle_s = alt.Scale(domain=list(COUL_STRAT), range=list(COUL_STRAT.values()))
+        survol_s = alt.selection_point(fields=["annee"], nearest=True, on="mouseover", empty=False)
+
+        def graphe_strat(donnees, titre_y, champs_tooltip, avec_location, ligne_ref=None):
+            enc = dict(x=alt.X("annee:Q", title="Années", axis=alt.Axis(tickMinStep=1, format="d")),
+                       y=alt.Y("valeur:Q", title=titre_y, axis=alt.Axis(format="~s"), scale=alt.Scale(zero=True)),
+                       color=alt.Color("option:N", scale=echelle_s,
+                                       legend=alt.Legend(title=None, orient="top", direction="horizontal")))
+            ach = alt.Chart(donnees).transform_filter(alt.datum.option != "Location")
+            couches_s = [ach.mark_line(strokeWidth=2.5).encode(**enc),
+                         ach.mark_point(filled=True, size=60, stroke="#2b2e34", strokeWidth=2).encode(
+                             **enc, opacity=alt.condition(survol_s, alt.value(1), alt.value(0)))]
+            if avec_location:
+                couches_s.append(alt.Chart(donnees).transform_filter(alt.datum.option == "Location")
+                                 .mark_line(strokeWidth=2, strokeDash=[6, 4]).encode(**enc))
+            couches_s.append(alt.Chart(large_s).mark_rule(strokeWidth=16, color="#ffffff").encode(
+                x="annee:Q", opacity=alt.condition(survol_s, alt.value(0.08), alt.value(0)),
+                tooltip=[alt.Tooltip("annee:Q", title="Année")]
+                        + [alt.Tooltip(f"{c}:Q", title=t, format=",.0f") for c, t in champs_tooltip],
+            ).add_params(survol_s))
+            if ligne_ref is not None:
+                couches_s.insert(0, alt.Chart(pd.DataFrame({"valeur": [ligne_ref]}))
+                                 .mark_rule(strokeDash=[3, 3], color=TEXTE2).encode(y="valeur:Q"))
+            return style(alt.layer(*couches_s).properties(height=360))
+
+        st.markdown("**Votre patrimoine selon la stratégie de remboursement**")
+        st.altair_chart(graphe_strat(pat, "Patrimoine net (CHF)",
+                                     [("m", "Minimum (CHF)"), ("p", "Personnalisé (CHF)"),
+                                      ("t", "Tout rembourser (CHF)"), ("loc", "Location (CHF)")], True),
+                        use_container_width=True)
+        st.dataframe(pd.DataFrame(recap), hide_index=True, use_container_width=True)
+        r_m = res["Minimum (2e rang)"][-1]["patrimoine_acheteur"]
+        r_t = res["Tout rembourser"][-1]["patrimoine_acheteur"]
+        plus = "rembourser davantage" if r_t > r_m else "garder la dette (minimum)"
+        st.caption(
+            f"Avec un taux hypothécaire de {h.taux_hypo:.2%} et un rendement de l'épargne de {h.rendement:.2%}, "
+            f"c'est **{plus}** qui laisse le plus de patrimoine : chaque franc remboursé évite des intérêts à "
+            f"{h.taux_hypo:.2%}, mais ne rapporte plus {h.rendement:.2%} une fois placé. "
+            "La location (pointillés) est celle de la stratégie minimum. "
+            + ("Personnalisé : vos réglages de la barre de gauche. " if strategie == "personnalise" else
+               "Personnalisé : exemple où l'on continue d'amortir jusqu'à la fin (choisissez « Personnalisé » à gauche pour vos propres réglages). ")
+            + ("Tout rembourser : votre durée choisie à gauche. " if strategie == "integral" else
+               f"Tout rembourser : en {n_tout} ans (la durée simulée, si la banque et votre revenu le permettent). ")
+            + ("⚠ = la banque refuserait ce financement (charges trop élevées pour le revenu)."
+               if any("⚠" in r["Stratégie"] for r in recap) else ""))
+
+        st.markdown("**La dette selon la stratégie**")
+        dettes = pd.DataFrame([{"annee": 0, "option": n, "valeur": h.emprunt} for n in cles]
+                              + [{"annee": l["annee"], "option": n, "valeur": l["dette"]} for n in cles for l in res[n]])
+        st.altair_chart(graphe_strat(dettes, "Dette hypothécaire (CHF)",
+                                     [("dm", "Minimum (CHF)"), ("dp", "Personnalisé (CHF)"),
+                                      ("dt", "Tout rembourser (CHF)")], False, ligne_ref=2 / 3 * h.prix),
+                        use_container_width=True)
+        st.caption(f"Ligne pointillée : 2/3 du prix = {chf(2 / 3 * h.prix)}. La banque exige que la dette "
+                   "soit à ce niveau au plus tard après 15 ans ; ensuite, on peut ne payer que les intérêts.")
 
 with onglet1:
     components.html(graphique_anime(df["annee"], df["patrimoine_acheteur"], df["patrimoine_locataire"], eq),
