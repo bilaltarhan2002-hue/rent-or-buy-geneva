@@ -70,7 +70,7 @@ class Hypotheses:
         return max(self.emprunt - self.amort_annuel * self.duree_amort, 0.0)
 
 
-DUREE_MAX = 80        # durée maximale simulée et durée maximale de remboursement (années)
+DUREE_MAX = 100       # durée maximale simulée et durée maximale de remboursement (années)
 
 
 def amortissement_minimum(prix: float, emprunt: float) -> float:
