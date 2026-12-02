@@ -479,7 +479,7 @@ if emprunt:
         valeur_auto("amort_perso", a_lo)
         ss["amort_perso"] = min(ss["amort_perso"], a_hi)
         if a_lo < a_hi:
-            amort = sb.slider("Remboursement par an (CHF)", min_value=a_lo, max_value=a_hi, step=100, key="amort_perso",
+            amort = sb.slider("Remboursement par an (CHF)", min_value=a_lo, max_value=a_hi, step=1, key="amort_perso",
                               help=f"Au moins {chf(a_lo)} (règle des 2/3 en 15 ans)"
                                    + (f", au plus {chf(a_hi)} (charges ≤ 1/3 du revenu)." if budget is not None else "."))
         else:
@@ -780,7 +780,9 @@ elif fin_amort < horizon:
     if apres["dette"] > 1:
         texte_fin = (f"Vous ne payez plus que les intérêts sur la dette gardée ({chf(apres['dette'])}) : en Suisse, "
                      "on la garde en général, et on la rembourse avec le prix de vente si on vend. "
-                     "Pour la rembourser aussi, choisissez « Tout rembourser » ou « Personnalisé ».")
+                     + ("Pour en rembourser davantage, augmentez le montant ou la durée, ou choisissez « Tout rembourser »."
+                        if strategie == "personnalise" else
+                        "Pour la rembourser aussi, choisissez « Tout rembourser » ou « Personnalisé »."))
     else:
         texte_fin = "Le prêt est entièrement remboursé : il n'y a plus d'intérêts à payer."
     st.caption(debut + texte_fin)
