@@ -838,7 +838,8 @@ elif fin_amort < horizon:
     debut = (f"À partir de l'année {apres['annee']}, les remboursements sont terminés : le coût de l'acheteur "
              f"descend à environ {chf(apres['cout_acheteur'] / 12)} par mois "
              f"({'intérêts + entretien' if apres['dette'] > 1 else 'entretien seulement'}), "
-             f"contre un loyer d'environ {chf(apres['loyer'] / 12)} cette année-là. ")
+             f"contre un loyer d'environ {chf(apres['loyer'] / 12)} cette année-là "
+             f"({chf(loyer)} au départ, + {pc(h.hausse_loyers)} par an). ")
     if apres["dette"] > 1:
         texte_fin = (f"Vous ne payez plus que les intérêts sur la dette gardée ({chf(apres['dette'])}) : en Suisse, "
                      "on la garde en général, et on la rembourse avec le prix de vente si on vend. "
