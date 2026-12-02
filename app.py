@@ -12,6 +12,8 @@ from datetime import date, timedelta
 
 import csv
 import importlib
+import os
+import threading
 import re
 from pathlib import Path
 
@@ -20,8 +22,28 @@ import marche as _marche
 import model as _model
 import validation as _validation
 
-for _mod in (_model, _marche, _graphique, _validation):   # évite qu'une ancienne version reste en mémoire après une mise à jour
-    importlib.reload(_mod)
+
+
+@st.cache_resource
+def _etat_modules():
+    """Partagé par toutes les sessions : un verrou et la date de modification de chaque module."""
+    return {"verrou": threading.Lock(), "dates": {}}
+
+
+def _recharger_si_modifie():
+    """Recharge les modules seulement si leur fichier a changé (mise à jour du code), une session à la fois.
+    Recharger à chaque visite faisait planter l'app quand deux fenêtres s'ouvraient en même temps."""
+    etat = _etat_modules()
+    with etat["verrou"]:
+        mods = (_model, _marche, _graphique, _validation)   # model d'abord : les autres l'importent
+        dates = {m.__name__: os.path.getmtime(m.__file__) for m in mods}
+        if etat["dates"] and dates != etat["dates"]:
+            for m in mods:
+                importlib.reload(m)
+        etat["dates"] = dates
+
+
+_recharger_si_modifie()
 
 from graphique import graphique_anime
 from marche import CSS as CSS_MARCHE, bandeau, serie_bns, taux_hypothecaires, taux_rss
@@ -172,7 +194,8 @@ def fenetre_verification(h):
     st.markdown("**3. Comparaison avec un outil externe (calculateur location/achat d'UBS)**")
     st.markdown("Avec l'exemple de la démo (prix 1'200'000, apport 240'000, taux 2,20 %), le calculateur d'UBS donne "
                 "un coût d'achat de **3'649 CHF par mois** (amortissement 889, intérêts 1'760, entretien 1'000), "
-                "exactement le coût mensuel de la 1re année calculé par notre outil. ✓")
+                "exactement le coût mensuel de la 1re année calculé par notre outil avec un taux de 2,20 %. ✓ "
+                "Le coût affiché plus haut peut être un peu différent : le taux par défaut suit le dernier taux publié par la BNS.")
     st.caption("Vérifié le 27.11.2026 sur ubs.com. UBS conclut « la location est moins chère » parce qu'il compare seulement "
                "les coûts mensuels ; notre outil compare le patrimoine (remboursement de la dette, hausse de la valeur, rendement "
                "de l'épargne), d'où une conclusion différente sur plusieurs années.")
@@ -271,7 +294,7 @@ def sources_et_methode():
 - **Année d'équilibre** : première année à partir de laquelle le patrimoine de l'acheteur reste supérieur à celui du locataire.
 
 **Limites**
-- Pas d'impôt sur le revenu ni sur la fortune (valeur locative, déduction des intérêts), pas de 2e pilier. Sont comptés : les droits d'enregistrement (avec Casatax) et, en cas de revente, l'impôt genevois sur le gain immobilier (IBGI), déduit du patrimoine de l'acheteur. Le report de l'IBGI en cas de rachat d'une nouvelle résidence principale (remploi) n'est pas pris en compte.
+- Impôt sur le revenu : volontairement non modélisé. Dès le 1er janvier 2029, la valeur locative est supprimée, tout comme la déduction des intérêts hypothécaires et des frais d'entretien (sauf une déduction limitée et temporaire pour les personnes qui achètent leur premier logement). L'achat ne change donc presque plus l'impôt sur le revenu ; les années avant 2029 et la déduction pour premier logement sont ignorées. Pas d'impôt sur la fortune, pas de 2e pilier. Sont comptés : les droits d'enregistrement (avec Casatax) et, en cas de revente, l'impôt genevois sur le gain immobilier (IBGI), déduit du patrimoine de l'acheteur. Le report de l'IBGI en cas de rachat d'une nouvelle résidence principale (remploi) n'est pas pris en compte.
 - Frais liés à la cédule hypothécaire (inscription du gage) non comptés ; la réduction Casatax suppose d'habiter le logement au moins 3 ans.
 - Taux hypothécaire constant (renouvellement supposé au même taux).
 - Amortissement direct, du même montant chaque année (pas d'amortissement indirect par le 3e pilier).
@@ -531,6 +554,9 @@ if prix:
                   else " (tendance 2016-2024, OCSTAT)."))
 if hausse_prix > PARAMS["hausse_loyers"] + 0.5:
     sb.caption(f"⚠ Hypothèse optimiste : les prix montent plus vite que les loyers ({PARAMS['hausse_loyers']:.2f} % par an).")
+    aide_prix_loyers = sb.empty()      # rempli plus bas, une fois la simulation possible
+else:
+    aide_prix_loyers = None
 
 sb.divider()
 sb.caption("Hypothèses (préremplies, modifiables)")
@@ -634,6 +660,14 @@ h = Hypotheses(
     residence_principale=residence,
     casatax_plafond=PARAMS["casatax_plafond"], casatax_reduction=PARAMS["casatax_reduction"],
 )
+
+if aide_prix_loyers is not None:
+    _ll = simuler(Hypotheses(**{**h.__dict__, "hausse_prix": h.hausse_loyers}))
+    _e = annee_equilibre(_ll)
+    aide_prix_loyers.caption(
+        f"Si les prix montaient comme les loyers ({h.hausse_loyers * 100:.2f} % par an), "
+        + (f"acheter deviendrait rentable à partir de la **{_e}e année**." if _e else
+           f"acheter ne deviendrait pas rentable en {horizon} ans."))
 
 # ---------------------------------------------------------------- Financement
 fin = controle_financement(h)
@@ -798,14 +832,16 @@ with onglet_strat:
                 a_pers = max(a_min, min(a_pers, budget_s))
             lo, hi = durees_personnalise(h.prix, h.emprunt, a_pers)
             n_pers = min(max(horizon, lo), hi)
+        lo_t, hi_t = durees_integral(h.prix, h.emprunt, h.revenu_annuel)
         if strategie == "integral":
-            n_tout = h.duree_amort
+            n_tout, origine_tout = h.duree_amort, "choisie"
+        elif ss.get("annees_tout") is not None and lo_t <= ss["annees_tout"] <= hi_t:
+            n_tout, origine_tout = ss["annees_tout"], "choisie"     # durée choisie plus tôt dans « Tout rembourser »
         else:
-            lo, hi = durees_integral(h.prix, h.emprunt, h.revenu_annuel)
-            n_tout = min(max(horizon, lo), hi)
-        variantes = [("Minimum (2e rang)", a_min, n_min), ("Personnalisé", a_pers, n_pers),
+            n_tout, origine_tout = min(max(horizon, lo_t), hi_t), "exemple"
+        variantes = [("Minimum de la banque", a_min, n_min), ("Personnalisé", a_pers, n_pers),
                      ("Tout rembourser", h.emprunt / n_tout, n_tout)]
-        COUL_STRAT = {"Minimum (2e rang)": BLEU, "Personnalisé": "#3fae6b", "Tout rembourser": "#a07ce8",
+        COUL_STRAT = {"Minimum de la banque": BLEU, "Personnalisé": "#3fae6b", "Tout rembourser": "#a07ce8",
                       "Location": ORANGE}
         res, recap = {}, []
         for nom, a_s, n_s in variantes:
@@ -823,8 +859,8 @@ with onglet_strat:
                 "Écart vs location": f"{'+' if ll[-1]['ecart'] >= 0 else '−'}{chf(abs(ll[-1]['ecart']))}",
                 "Acheter gagne après": f"{e_s} ans" if e_s else "jamais",
             })
-        ref = res["Minimum (2e rang)"]
-        cles = {"Minimum (2e rang)": "m", "Personnalisé": "p", "Tout rembourser": "t"}
+        ref = res["Minimum de la banque"]
+        cles = {"Minimum de la banque": "m", "Personnalisé": "p", "Tout rembourser": "t"}
         large_s = pd.DataFrame({"annee": [l["annee"] for l in ref],
                                 **{c: [l["patrimoine_acheteur"] for l in res[n]] for n, c in cles.items()},
                                 **{"d" + c: [l["dette"] for l in res[n]] for n, c in cles.items()},
@@ -865,7 +901,7 @@ with onglet_strat:
                                       ("t", "Tout rembourser (CHF)"), ("loc", "Location (CHF)")], True),
                         use_container_width=True)
         st.dataframe(pd.DataFrame(recap), hide_index=True, use_container_width=True)
-        r_m = res["Minimum (2e rang)"][-1]["patrimoine_acheteur"]
+        r_m = res["Minimum de la banque"][-1]["patrimoine_acheteur"]
         r_t = res["Tout rembourser"][-1]["patrimoine_acheteur"]
         plus = "rembourser davantage" if r_t > r_m else "garder la dette (minimum)"
         st.caption(
@@ -875,8 +911,16 @@ with onglet_strat:
             "La location (pointillés) est celle de la stratégie minimum. "
             + ("Personnalisé : vos réglages de la barre de gauche. " if strategie == "personnalise" else
                "Personnalisé : exemple où l'on continue d'amortir jusqu'à la fin (choisissez « Personnalisé » à gauche pour vos propres réglages). ")
-            + ("Tout rembourser : votre durée choisie à gauche. " if strategie == "integral" else
-               f"Tout rembourser : en {n_tout} ans (la durée simulée, si la banque et votre revenu le permettent). ")
+            + (f"Tout rembourser : en {n_tout} ans, la durée que vous avez choisie à gauche"
+               + (f" ; la simulation s'arrête après {horizon} ans, avec encore {chf(res['Tout rembourser'][-1]['dette'])} de dette. "
+                  if n_tout > horizon else ". ")
+               if origine_tout == "choisie" else
+               (f"Tout rembourser : exemple en {n_tout} ans, la durée simulée. " if n_tout == horizon else
+                f"Tout rembourser : votre revenu ne permet pas de tout rembourser en {horizon} ans (au plus vite en "
+                f"{n_tout} ans, charges ≤ 1/3 du revenu) ; la simulation s'arrête après {horizon} ans, avec encore "
+                f"{chf(res['Tout rembourser'][-1]['dette'])} de dette. " if n_tout > horizon else
+                f"Tout rembourser : exemple en {n_tout} ans (règle des 2/3 en 15 ans). ")
+               + "Choisissez « Tout rembourser » à gauche pour fixer votre propre durée. ")
             + ("⚠ = la banque refuserait ce financement (charges trop élevées pour le revenu)."
                if any("⚠" in r["Stratégie"] for r in recap) else ""))
 
@@ -959,28 +1003,41 @@ with onglet2:
     st.caption("Au-dessus de zéro, acheter vous laisse plus de patrimoine ; en dessous, c'est la location.")
 
 with onglet3:
-    st.write("Le résultat dépend surtout de l'évolution des prix et des taux. "
+    st.write("Le résultat dépend surtout de l'évolution des prix, des taux et du rendement de l'épargne. "
              "Voici le verdict si une seule hypothèse change.")
 
-    def tableau_scenarios(nom, cle, valeurs):
+    def tableau_scenarios(nom, cle, valeurs, fmt):
         rows = []
         for v in valeurs:
             ll = simuler(Hypotheses(**{**h.__dict__, cle: v / 100}))
             e = annee_equilibre(ll)
-            rows.append({nom: f"{v:+.1f} %" if cle == "hausse_prix" else f"{v:.2f} %",
-                         "Acheter gagne après": f"{e} ans" if e else "jamais",
+            rows.append({nom: fmt.format(v).replace(".", ","),
+                         "Achat gagnant dès": f"{e} ans" if e else "jamais",
                          f"Écart à {horizon} ans": chf(ll[-1]["ecart"])})
         return pd.DataFrame(rows)
+
+    def afficher(tab):
+        st.dataframe(tab, hide_index=True, use_container_width=True,
+                     column_config={tab.columns[0]: st.column_config.TextColumn(width="small"),
+                                    tab.columns[1]: st.column_config.TextColumn(width="small")})
 
     col_a, col_b = st.columns(2)
     with col_a:
         st.markdown("**Si les prix de l'immobilier évoluent de…**")
-        st.dataframe(tableau_scenarios("Hausse des prix / an", "hausse_prix", [-2, -1, 0, 1, 2, 3]),
-                     hide_index=True, use_container_width=True)
+        afficher(tableau_scenarios("Prix / an", "hausse_prix", [-2, -1, 0, 1, 2, 3], "{:+.1f} %"))
     with col_b:
         st.markdown("**Si le taux hypothécaire est de…**")
-        st.dataframe(tableau_scenarios("Taux", "taux_hypo", [1.0, 1.5, 2.0, 2.5, 3.0, 4.0]),
-                     hide_index=True, use_container_width=True)
+        afficher(tableau_scenarios("Taux", "taux_hypo", [1.0, 1.5, 2.0, 2.5, 3.0, 4.0], "{:.2f} %"))
+    col_c, col_d = st.columns(2)
+    with col_c:
+        st.markdown("**Si l'épargne rapporte…**")
+        afficher(tableau_scenarios("Rendement", "rendement", [0.6, 2.0, 4.0, 6.0], "{:.1f} %"))
+    with col_d:
+        st.markdown(" ")
+        st.caption(f"Par défaut, l'épargne rapporte {h.rendement * 100:.2f} % (obligations de la Confédération à 10 ans, "
+                   "placement sans risque). Un placement en actions rapporte en moyenne davantage sur le long terme, "
+                   "mais avec du risque. Plus l'épargne rapporte, plus le locataire, qui place toute son épargne, "
+                   "rattrape l'acheteur.")
 
 with onglet4:
     affiche = df.rename(columns={
