@@ -694,15 +694,27 @@ else:
   <div class="small">Après {horizon} ans, la location vous laisse <b>{chf(-fin_h['ecart'])}</b> de plus que l'achat.</div>
 </div>""", unsafe_allow_html=True)
 
-c1, c2, c3 = st.columns(3)
+fin_amort = fin_amortissement(lignes)           # dernière année de remboursement (0 = aucun)
+montre_apres = 0 < fin_amort < horizon          # l'amortissement s'arrête pendant la période simulée
+if montre_apres:
+    c1, c_apres, c2, c3 = st.columns(4)
+else:
+    c1, c2, c3 = st.columns(3)
 c1.metric("Coût mensuel si vous achetez (1re année)", chf(lignes[0]["cout_acheteur"] / 12),
           help="1re année : intérêts + remboursement + entretien, divisés par 12. "
-               "Ce coût change ensuite : voir la colonne « Coût acheteur » de l'onglet Tableau.")
+               "Ce coût change ensuite : voir l'onglet « Dépenses mensuelles ».")
+if montre_apres:
+    l_apres = lignes[fin_amort]                 # première année sans remboursement
+    baisse = (lignes[fin_amort - 1]["cout_acheteur"] - l_apres["cout_acheteur"]) / 12
+    c_apres.metric(f"Dès l'année {l_apres['annee']}, vous payez", f"{chf(l_apres['cout_acheteur'] / 12)} / mois",
+                   f"−{chf(baisse)} par mois", delta_color="inverse",
+                   help=(f"Plus de remboursement : seulement les intérêts sur {chf(l_apres['dette'])} et l'entretien."
+                         if l_apres["dette"] > 1 else "Prêt remboursé : seulement l'entretien.")
+                        + f" Baisse par rapport à l'année {fin_amort}, la dernière année de remboursement.")
 c2.metric("Loyer mensuel (1re année)", chf(loyer))
 c3.metric(f"Patrimoine après {horizon} ans", f"{chf(fin_h['patrimoine_acheteur'])}",
           f"{chf(fin_h['ecart'])} vs location", delta_color="normal")
 
-fin_amort = fin_amortissement(lignes)           # dernière année de remboursement (0 = aucun)
 if fin_amort == 0:
     st.caption(f"Aucun amortissement : chaque année, l'acheteur paie seulement les intérêts sur {chf(h.emprunt)} "
                "et l'entretien. La dette est remboursée avec le prix de vente si vous vendez.")
