@@ -110,6 +110,9 @@ div[data-baseweb="tab-panel"] {background: transparent; border-radius: 0; paddin
 [data-testid="stMain"] div[data-testid="stMetricValue"], [data-testid="stMain"] div[data-testid="stMetricValue"] * {
   overflow: visible !important; text-overflow: clip !important;}
 [data-testid="stMain"] div[data-testid="stMetricValue"] {font-size: clamp(1.3rem, 2.1vw, 1.75rem); font-weight: 700;}
+[data-testid="stMain"] div[data-testid="stMetricValue"] p, [data-testid="stMain"] div[data-testid="stMetricValue"] div {
+  font-size: inherit !important; font-weight: 700 !important; line-height: 1.25;}
+[data-testid="stMain"] [data-testid="stMetricDelta"] p {font-size: .9rem !important;}
 div[data-testid="stExpander"] details {background: rgba(30,33,38,.90); border-radius: 12px;}
 div[data-testid="stAlert"] {background: rgba(30,33,38,.88); border-radius: 12px;}
 .hero h1, .hero p {text-shadow: 0 2px 10px rgba(0,0,0,.45);}
