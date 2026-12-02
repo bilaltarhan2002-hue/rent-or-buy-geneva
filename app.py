@@ -305,7 +305,7 @@ def sources_et_methode():
 | Impôt sur le gain immobilier (IBGI) | 50 % avant 2 ans → 10 % de 10 à 25 ans → 2 % dès 25 ans | État de Genève, [ge.ch – calculer le montant de l'impôt](https://www.ge.ch/impot-benefices-gains-immobiliers/calculer-montant-impot) | Barème officiel selon la durée de détention (2 % après 25 ans depuis le 1er janvier 2025), appliqué au gain en cas de revente. |
 | Casatax (résidence principale) | −{PARAMS["casatax_reduction"]:,.0f} CHF de droits d'enregistrement si prix ≤ {PARAMS["casatax_plafond"]:,.0f} CHF | Loi genevoise sur les droits d'enregistrement, art. 8A ; règlement rsGE D 3 30.03 (montants 2026) | Réduction = min(20 924 CHF ; 3 % du prix). La réduction de moitié des frais de cédule hypothécaire n'est pas comptée (calcul prudent). |
 | Règles de financement | 20 % d'apport, charges ≤ 1/3 du revenu au taux théorique de 5 %, dette ramenée à 2/3 du prix en 15 ans | Directives de l'Association suisse des banquiers ; calculateur UBS | Appliquées telles quelles dans « Votre financement est-il possible ? » et dans le choix de la stratégie de remboursement. |
-| Bandeau défilant | SARON, obligations 10 ans, EUR/CHF, USD/CHF, GBP/CHF | BNS, flux « taux actuels » (SARON, R10) et série *devkum* | Dernières valeurs publiées, relues toutes les 3 heures. |
+| Bandeau défilant | Les valeurs utilisées par le modèle : taux hypothécaires, rendement de l'épargne, hausse des prix et des loyers, Casatax, IBGI, taux théorique | BNS (*zikrepro*, flux « taux actuels » R10), OCSTAT, lois genevoises | Taux relus toutes les 3 heures ; les autres valeurs viennent du dossier `data/`. |
 
 **Préparation des données** : chaque paramètre est calculé à partir des chiffres bruts publiés par les sources (formules ci-dessus). Cliquez sur **« Voir les données »** pour afficher les données brutes, les calculs et les liens vers les sources.
 
@@ -670,7 +670,13 @@ if prix:
         aide(aide_remb, "ko", "✗ Remboursement trop rapide pour votre revenu : choisissez plus d'années.")
 
 # ---------------------------------------------------------------- En-tête
-ticker = bandeau(TAUX_BNS)
+ticker = bandeau(TAUX_BNS, [
+    ("Hausse des prix de l'immobilier", f"{PARAMS['hausse_prix']:.2f} % / an".replace(".", ","), "OCSTAT, 2016-2024"),
+    ("Hausse des loyers", f"{PARAMS['hausse_loyers']:.2f} % / an".replace(".", ","), "OCSTAT"),
+    ("Casatax", f"−{chf(PARAMS['casatax_reduction'])}", f"jusqu'à {chf(PARAMS['casatax_plafond'])}"),
+    ("IBGI", "50 % → 2 %", "selon la durée de détention"),
+    ("Taux théorique des banques", "5 %", "charges ≤ 1/3 du revenu"),
+])
 if ticker:
     st.markdown(ticker, unsafe_allow_html=True)
 

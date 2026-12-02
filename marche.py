@@ -96,33 +96,25 @@ def _date_fr(d: str) -> str:
     return d
 
 
-def bandeau(taux_hypo: dict) -> str:
-    """HTML du bandeau défilant."""
-    il_y_a = (date.today() - timedelta(days=60)).isoformat()
-    il_y_a_mois = (date.today() - timedelta(days=150)).strftime("%Y-%m")
-    elements = [
-        ("SARON", taux_rss("SARH") or serie_bns("zimoma", (("D0", "SARON"),), il_y_a_mois), "%", 2),
-        ("Oblig. Confédération 10 ans", taux_rss("R10"), "%", 2),
-        ("EUR/CHF", serie_bns("devkum", (("D0", "M0"), ("D1", "EUR1")), il_y_a_mois), "", 4),
-        ("USD/CHF", serie_bns("devkum", (("D0", "M0"), ("D1", "USD1")), il_y_a_mois), "", 4),
-        ("GBP/CHF", serie_bns("devkum", (("D0", "M0"), ("D1", "GBP1")), il_y_a_mois), "", 4),
-    ]
+def bandeau(taux_hypo: dict, fixes: list = ()) -> str:
+    """HTML du bandeau défilant : seulement les valeurs utilisées par le modèle.
+    taux_hypo : taux hypothécaires BNS ; fixes : (nom, valeur affichée, source) pour les autres hypothèses."""
     items = []
-    for nom, s, unite, dec in elements:
-        if not s:
-            continue
-        var = ""
-        if s["precedent"] is not None:
-            d = s["valeur"] - s["precedent"]
-            if abs(d) >= 10 ** -dec:
-                sens, cls = ("▲", "up") if d > 0 else ("▼", "down")
-                var = f'<span class="var {cls}">{sens} {abs(d):.{dec}f}</span>'
-        items.append(f'<span class="tk"><span class="nom">{nom}</span>'
-                     f'<span class="val">{s["valeur"]:.{dec}f}{(" " + unite) if unite else ""}</span>{var}'
-                     f'<span class="dt">{_date_fr(s["date"])}</span></span>')
     for nom, t in taux_hypo.items():
-        items.append(f'<span class="tk"><span class="nom">Hypothèque {nom.lower()}</span>'
-                     f'<span class="val">{t:.2f} %</span><span class="dt">moy. BNS</span></span>')
+        items.append(f'<span class="tk"><span class="nom">Taux hypothécaire {nom.lower()}</span>'
+                     f'<span class="val">{t:.2f} %</span><span class="dt">moy. BNS</span></span>'.replace(f"{t:.2f}", f"{t:.2f}".replace(".", ",")))
+    s = taux_rss("R10")
+    if s:
+        var = ""
+        if s["precedent"] is not None and abs(s["valeur"] - s["precedent"]) >= 0.01:
+            d = s["valeur"] - s["precedent"]
+            sens, cls = ("▲", "up") if d > 0 else ("▼", "down")
+            var = f'<span class="var {cls}">{sens} {abs(d):.2f}</span>'
+        items.append(f'<span class="tk"><span class="nom">Rendement de l\'épargne (oblig. Confédération 10 ans)</span>'
+                     f'<span class="val">{s["valeur"]:.2f} %</span>'.replace(".", ",") + f'{var}<span class="dt">{_date_fr(s["date"])}</span></span>')
+    for nom, valeur, source in fixes:
+        items.append(f'<span class="tk"><span class="nom">{nom}</span><span class="val">{valeur}</span>'
+                     f'<span class="dt">{source}</span></span>')
     if not items:
         return ""
     piste = "".join(items)
