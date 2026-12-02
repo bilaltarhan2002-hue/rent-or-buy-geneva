@@ -78,24 +78,30 @@ st.markdown("""
 #MainMenu, footer {visibility: hidden;}
 header[data-testid="stHeader"], [data-testid="stAppViewContainer"], [data-testid="stMain"] {background: transparent;}
 .stApp {background:
-         linear-gradient(rgba(20,22,26,.18), rgba(20,22,26,.30)),
+         linear-gradient(rgba(20,22,26,.45), rgba(20,22,26,.60)),
          url("https://upload.wikimedia.org/wikipedia/commons/thumb/1/1e/Jet_d%27eau_from_Lake_Geneva.jpg/1920px-Jet_d%27eau_from_Lake_Geneva.jpg") center 35% / cover fixed no-repeat, #2b2e34;}
-.hero {position: relative; color: #fff; border-radius: 20px; padding: 40px 38px 36px 38px;
+.hero {position: relative; color: #fff; border-radius: 20px; padding: 40px 38px 36px 38px; background-color: rgba(10,28,52,.35);
        margin-bottom: 22px; min-height: 220px; overflow: hidden;
        background: linear-gradient(100deg, rgba(10,28,52,.70) 0%, rgba(10,28,52,.35) 50%, rgba(10,28,52,0) 100%);
        border: 1px solid rgba(255,255,255,.18); backdrop-filter: blur(1px);
        box-shadow: 0 10px 30px rgba(0,0,0,.25);}
 /* Panneaux : chaque section sur un fond sombre, la photo reste visible autour */
 [data-testid="stMain"] div[class*="st-key-panneau-"] {
-  background: rgba(24,27,32,.90); border: 1px solid rgba(255,255,255,.09); border-radius: 20px;
-  padding: 22px 26px 24px 26px; margin-bottom: 22px; backdrop-filter: blur(8px);
+  background: #1d2025; border: 1px solid rgba(255,255,255,.10); border-radius: 20px;
+  padding: 26px 30px 28px 30px; margin-bottom: 26px;
   box-shadow: 0 18px 40px rgba(0,0,0,.28);}
 [data-testid="stMain"] div[class*="st-key-panneau-"] p {text-shadow: none;}
 .section {background: none; padding: 0; width: auto;}
 div[data-baseweb="tab-list"] {background: rgba(255,255,255,.04); border-radius: 12px; padding: 4px 8px; gap: 2px;}
 div[data-baseweb="tab-panel"] {background: transparent; border-radius: 0; padding: 16px 2px 4px 2px;}
 /* Textes explicatifs : lignes moins longues, plus lisibles */
-[data-testid="stMain"] div[data-testid="stCaptionContainer"] p {color: #c3c7ce; line-height: 1.55; max-width: 82ch;}
+[data-testid="stMain"] div[data-testid="stCaptionContainer"] p {color: #d6dae0; font-size: .98rem; line-height: 1.65; max-width: 78ch;}
+[data-testid="stMain"] div[data-testid="stMarkdownContainer"] p, [data-testid="stMain"] li {font-size: 1.02rem; line-height: 1.6;}
+[data-testid="stMain"] [data-testid="stMetricLabel"] p {color: #d6dae0 !important; font-size: .95rem !important; font-weight: 500;}
+[data-testid="stMain"] div[data-testid="stMetric"] {background: #2a2e35; border-color: #3d424b; padding: 16px 20px;}
+[data-testid="stMain"] [data-testid="stHorizontalBlock"] {gap: 14px;}
+[data-testid="stMain"] div[data-baseweb="tab-list"] button p {font-size: 1rem; font-weight: 600;}
+[data-testid="stMain"] div[data-baseweb="tab-list"] button[aria-selected="true"] p {color: #8cc0f5;}
 /* Cartes : titres, montants et variations sur plusieurs lignes plutôt que coupés par « … » */
 [data-testid="stMain"] div[data-testid="stMetric"] {height: 100%;}
 [data-testid="stMain"] [data-testid="stMetricLabel"], [data-testid="stMain"] [data-testid="stMetricLabel"] *,
@@ -103,27 +109,27 @@ div[data-baseweb="tab-panel"] {background: transparent; border-radius: 0; paddin
   white-space: normal !important; overflow: visible !important; text-overflow: clip !important;}
 [data-testid="stMain"] div[data-testid="stMetricValue"], [data-testid="stMain"] div[data-testid="stMetricValue"] * {
   overflow: visible !important; text-overflow: clip !important;}
-[data-testid="stMain"] div[data-testid="stMetricValue"] {font-size: clamp(1.15rem, 1.9vw, 1.55rem);}
+[data-testid="stMain"] div[data-testid="stMetricValue"] {font-size: clamp(1.3rem, 2.1vw, 1.75rem); font-weight: 700;}
 div[data-testid="stExpander"] details {background: rgba(30,33,38,.90); border-radius: 12px;}
 div[data-testid="stAlert"] {background: rgba(30,33,38,.88); border-radius: 12px;}
 .hero h1, .hero p {text-shadow: 0 2px 10px rgba(0,0,0,.45);}
 .hero .credit {position: absolute; right: 14px; bottom: 8px; font-size: .68rem; color: rgba(255,255,255,.7);}
 .hero .credit a {color: rgba(255,255,255,.7);}
 .hero h1 {color: #fff; font-size: 2.4rem; margin: 0 0 8px 0; padding: 0; line-height: 1.2;}
-.hero p {color: #dbe7f7; font-size: 1.02rem; margin: 0; max-width: 760px;}
+.hero p {color: #eaf1fa; font-size: 1.1rem; line-height: 1.55; margin: 0; max-width: 62ch;}
 .chips {margin-top: 16px;}
 .chip {display: inline-block; background: rgba(255,255,255,.14); color: #fff; border-radius: 999px;
        padding: 4px 12px; font-size: .82rem; margin: 0 6px 6px 0;}
 .section {display: flex; align-items: center; gap: 12px; margin: 0 0 16px 0;}
 .section .num {background: #24364d; color: #8cc0f5; font-weight: 700; border-radius: 10px;
                width: 34px; height: 34px; display: flex; align-items: center; justify-content: center;}
-.section .titre {font-size: 1.35rem; font-weight: 700; color: #efefef;}
+.section .titre {font-size: 1.5rem; font-weight: 700; color: #fff;}
 div[data-testid="stMetric"] {background: #363a41; border: 1px solid #474c55; border-radius: 14px;
        padding: 14px 18px;}
 div[data-testid="stMetricLabel"] p {color: #b0b0b0; font-size: .86rem;}
 div[data-testid="stMetricValue"] {font-size: 1.55rem; color: #efefef;}
 .checks {display: flex; flex-wrap: wrap; gap: 10px; margin: 6px 0 4px 0;}
-.check {border-radius: 12px; padding: 10px 14px; font-size: .92rem; border: 1px solid;}
+.check {border-radius: 12px; padding: 11px 16px; font-size: 1rem; border: 1px solid;}
 .check.ok {background: #1f3a2a; border-color: #1f5a37; color: #8be0a9;}
 .check.ko {background: #4a2526; border-color: #6b2a2c; color: #f5a3a3;}
 .verdict {border-radius: 16px; padding: 28px 30px; margin: 0 0 20px 0; border: 1px solid #474c55;}
