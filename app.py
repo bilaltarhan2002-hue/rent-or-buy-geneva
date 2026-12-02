@@ -692,7 +692,7 @@ st.markdown('<div class="checks">' + "".join(
 c1, c2, c3, c4 = st.columns(4)
 c1.metric("Votre apport", chf(fin["apport"]))
 c2.metric("Frais d'achat", chf(fin["frais"]),
-          f"−{chf(fin['casatax'])} grâce à Casatax" if fin["casatax"] else None, delta_color="inverse")
+          f"-{chf(fin['casatax'])} grâce à Casatax" if fin["casatax"] else None, delta_color="inverse")
 c3.metric("Hypothèque", chf(h.emprunt))
 c4.metric(f"Remboursement / an ({h.duree_amort} ans)" if h.amort_annuel > 0 else "Remboursement / an",
           chf(h.amort_annuel),
