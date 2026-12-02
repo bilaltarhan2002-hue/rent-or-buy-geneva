@@ -480,7 +480,8 @@ if emprunt:
         ss["amort_perso"] = min(ss["amort_perso"], a_hi)
         if a_lo < a_hi:
             amort = sb.slider("Remboursement par an (CHF)", min_value=a_lo, max_value=a_hi, step=1, key="amort_perso",
-                              help=f"Au moins {chf(a_lo)} (règle des 2/3 en 15 ans)"
+                              help=(f"Au moins {chf(a_lo)} (règle des 2/3 en 15 ans)" if a_lo > 0 else
+                                    "Pas de minimum : votre apport atteint déjà 1/3 du prix")
                                    + (f", au plus {chf(a_hi)} (charges ≤ 1/3 du revenu)." if budget is not None else "."))
         else:
             amort = float(a_lo)
@@ -672,7 +673,7 @@ if aide_prix_loyers is not None:
     _ll = simuler(Hypotheses(**{**h.__dict__, "hausse_prix": h.hausse_loyers}))
     _e = annee_equilibre(_ll)
     aide_prix_loyers.caption(
-        f"Si les prix montaient comme les loyers ({h.hausse_loyers * 100:.2f} % par an), "
+        f"Si les prix montaient comme les loyers ({pc(h.hausse_loyers)} par an), "
         + (f"acheter deviendrait rentable à partir de la **{_e}e année**." if _e else
            f"acheter ne deviendrait pas rentable en {horizon} ans."))
 
@@ -683,7 +684,7 @@ section(1, "Votre financement est-il possible ?")
 regles = [
     (fin["part_apport"] >= 0.20, f"Apport de {fin['part_apport']:.0%} du prix (min. 20 %)"),
     (h.epargne >= h.apport + h.frais, f"Épargne suffisante ({chf(h.apport + h.frais)} nécessaires)"),
-    (fin["ratio"] <= 1 / 3, f"Charges théoriques : {fin['ratio']:.1%} du revenu (max. 33 %)"),
+    (fin["ratio"] <= 1 / 3, f"Charges théoriques : {100 * fin['ratio']:.1f} % du revenu (max. 1/3, soit 33,3 %)".replace(".", ",", 1)),
 ]
 st.markdown('<div class="checks">' + "".join(
     f'<div class="check {"ok" if ok else "ko"}">{"✓" if ok else "✗"} {txt}</div>' for ok, txt in regles
@@ -697,7 +698,8 @@ c3.metric("Hypothèque", chf(h.emprunt))
 c4.metric(f"Remboursement / an ({h.duree_amort} ans)" if h.amort_annuel > 0 else "Remboursement / an",
           chf(h.amort_annuel),
           help="Montant remboursé chaque année, selon la stratégie choisie dans « Comment voulez-vous rembourser le prêt ? ». "
-               + ("Aucun remboursement : on paie chaque année les intérêts sur toute l'hypothèque." if h.amort_annuel <= 0 else
+               + ("Vous n'empruntez rien : rien à rembourser, pas d'intérêts." if h.emprunt <= 0 else
+                  "Aucun remboursement : on paie chaque année les intérêts sur toute l'hypothèque." if h.amort_annuel <= 0 else
                   f"Après {h.duree_amort} ans, le prêt est entièrement remboursé : plus d'intérêts à payer, "
                   "seulement l'entretien." if h.dette_gardee <= 0.5 else
                   f"Après {h.duree_amort} ans, on ne paie plus que les intérêts sur la dette gardée ({chf(h.dette_gardee)})."))
@@ -769,11 +771,15 @@ c4.metric(f"Part du bien payée après {horizon} ans", f"{100 * part_payee:.1f} 
           help=f"Apport {chf(h.apport)} + remboursements {chf(rembourse_total)} = {chf(h.prix - fin_h['dette'])}, "
                f"sur un prix d'achat de {chf(h.prix)}. "
                + (f"Il reste {chf(fin_h['dette'])} de dette ({100 * fin_h['dette'] / h.prix:.1f} % du prix)."
-                  .replace(".", ",", 1) if fin_h["dette"] > 1 else "Le prêt est entièrement remboursé."))
+                  .replace(".", ",", 1) if fin_h["dette"] > 1 else
+                  "Pas d'emprunt : le bien est payé entièrement avec l'apport." if h.emprunt <= 0 else
+                  "Le prêt est entièrement remboursé."))
 c4.caption(f"Apport {100 * h.apport / h.prix:.1f} % + remboursé {100 * rembourse_total / h.prix:.1f} % du prix d'achat."
            .replace(".", ",", 2))
 
-if fin_amort == 0:
+if h.emprunt <= 0:
+    st.caption("Vous n'empruntez rien : pas d'intérêts ni de remboursement. Chaque année, l'acheteur ne paie que l'entretien.")
+elif fin_amort == 0:
     st.caption(f"Aucun amortissement : chaque année, l'acheteur paie seulement les intérêts sur {chf(h.emprunt)} "
                "et l'entretien. La dette est remboursée avec le prix de vente si vous vendez.")
 elif fin_amort < horizon:
@@ -792,8 +798,14 @@ elif fin_amort < horizon:
         texte_fin = "Le prêt est entièrement remboursé : il n'y a plus d'intérêts à payer."
     st.caption(debut + texte_fin)
 else:
-    st.caption(f"Le remboursement dure {h.duree_amort} ans, au moins jusqu'à la fin de la période simulée : "
-               f"la dette restante ({chf(fin_h['dette'])}) est remboursée avec le prix de vente.")
+    if fin_h["dette"] <= 1:
+        st.caption(f"Le prêt est entièrement remboursé à la fin de la période simulée (année {horizon}).")
+    elif h.duree_amort > horizon:
+        st.caption(f"Le remboursement dure {h.duree_amort} ans, plus longtemps que les {horizon} ans simulés : "
+                   f"après {horizon} ans, il reste {chf(fin_h['dette'])} de dette, remboursés avec le prix de vente.")
+    else:
+        st.caption(f"Le remboursement se termine à la fin de la période simulée (année {horizon}) : il reste "
+                   f"{chf(fin_h['dette'])} de dette, remboursés avec le prix de vente si vous vendez.")
 
 # ---------------------------------------------------------------- Graphiques
 section(3, "L'évolution année par année")
@@ -1058,7 +1070,7 @@ with onglet3:
         afficher(tableau_scenarios("Rendement", "rendement", [0.6, 2.0, 4.0, 6.0], "{:.1f} %"))
     with col_d:
         st.markdown(" ")
-        st.caption(f"Par défaut, l'épargne rapporte {h.rendement * 100:.2f} % (obligations de la Confédération à 10 ans, "
+        st.caption(f"Par défaut, l'épargne rapporte {pc(h.rendement)} (obligations de la Confédération à 10 ans, "
                    "placement sans risque). Un placement en actions rapporte en moyenne davantage sur le long terme, "
                    "mais avec du risque. Plus l'épargne rapporte, plus le locataire, qui place toute son épargne, "
                    "rattrape l'acheteur.")
