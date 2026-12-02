@@ -6,7 +6,7 @@ Validation du modèle :
 
 from dataclasses import replace
 
-from model import annee_equilibre, fin_amortissement, simuler
+from model import annee_equilibre, fin_amortissement, simuler, taux_ibgi
 
 
 def chf(x):
@@ -29,7 +29,10 @@ def calcul_main_annee1(h):
     loyer = 12 * h.loyer_mensuel
     D1 = D0 - A
     ep_a = (E - apport - frais) * (1 + h.rendement) + max(loyer - cout, 0)
-    W_a = V1 * (1 - h.frais_vente) - D1 + ep_a
+    vente_nette = V1 * (1 - h.frais_vente)
+    gain = max(vente_nette - P - frais, 0)
+    ibgi = taux_ibgi(1) * gain                     # revente après 1 an : taux de 50 %
+    W_a = vente_nette - D1 - ibgi + ep_a
     W_l = E * (1 + h.rendement) + max(cout - loyer, 0)
 
     pct = lambda x: f"{100 * x:.2f} %"
@@ -46,7 +49,9 @@ def calcul_main_annee1(h):
         ("Dette restante", f"{chf(D0)} − remboursement", D1, outil["dette"]),
         ("Épargne placée de l'acheteur", f"({chf(E)} − {chf(apport)} − {chf(frais)}) × (1 + {pct(h.rendement)}) + max(loyer − coût ; 0)",
          ep_a, outil["epargne_acheteur"]),
-        ("Patrimoine de l'acheteur", f"valeur × (1 − {pct(h.frais_vente)}) − dette + épargne", W_a, outil["patrimoine_acheteur"]),
+        ("Impôt sur le gain (IBGI)", f"{pct(taux_ibgi(1))} × max(valeur × (1 − {pct(h.frais_vente)}) − {chf(P)} − {chf(frais)} ; 0)",
+         ibgi, outil["ibgi"]),
+        ("Patrimoine de l'acheteur", f"valeur × (1 − {pct(h.frais_vente)}) − dette − IBGI + épargne", W_a, outil["patrimoine_acheteur"]),
         ("Patrimoine du locataire", f"{chf(E)} × (1 + {pct(h.rendement)}) + max(coût − loyer ; 0)", W_l, outil["patrimoine_locataire"]),
         ("Écart (acheter − louer)", "patrimoine acheteur − patrimoine locataire", W_a - W_l, outil["ecart"]),
     ]

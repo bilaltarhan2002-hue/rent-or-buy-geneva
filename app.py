@@ -116,6 +116,7 @@ FICHIERS_BRUTS = [
     ("Loyers (OCSTAT)", "ocstat_loyers.csv"),
     ("Frais et règles bancaires", "frais_et_regles.csv"),
     ("Casatax (Genève)", "casatax.csv"),
+    ("Impôt sur le gain immobilier (IBGI)", "ibgi.csv"),
 ]
 
 
@@ -193,7 +194,7 @@ COMPARAISON = [
     ("Compare l'achat avec la location",             ["✓", "✓", "✗", "~", "✗", "✓"]),
     ("Donne l'année à partir de laquelle acheter devient rentable", ["✓", "✗", "✗", "✗", "✗", "✓"]),
     ("Tient compte du rendement de l'épargne (coût d'opportunité)", ["✓", "✓", "✗", "✗", "✗", "✓"]),
-    ("Tient compte des impôts",                      ["✗", "✓", "✗", "✗", "✗", "~"]),
+    ("Tient compte des impôts",                      ["~", "✓", "✗", "✗", "✗", "~"]),
     ("Applique Casatax (aide genevoise)",            ["✓", "✗", "✗", "✗", "✗", "✗"]),
     ("Hypothèses par défaut tirées de données publiques genevoises", ["✓", "✗", "✗", "✗", "✗", "✗"]),
     ("Sources visibles et calcul vérifiable à la main", ["✓", "~", "✗", "~", "✗", "~"]),
@@ -252,6 +253,7 @@ def sources_et_methode():
 | Frais d'achat | {PARAMS["frais_achat"]:.1f} % du prix | Loi genevoise sur les droits d'enregistrement (rsGE D 3 30) | Droits d'enregistrement 3 % + registre foncier 0,3 % + notaire 0,6 % (milieu de la fourchette 0,5–0,7 %). |
 | Frais de vente | 3 % du prix | Pratique du marché | Commission de courtage usuelle (2 à 3 %). |
 | Entretien | 1 % de la valeur / an | Règles des banques suisses (p. ex. calculateur UBS) | Valeur utilisée par les banques pour les frais d'entretien. |
+| Impôt sur le gain immobilier (IBGI) | 50 % avant 2 ans → 10 % de 10 à 25 ans → 2 % dès 25 ans | État de Genève, [ge.ch – calculer le montant de l'impôt](https://www.ge.ch/impot-benefices-gains-immobiliers/calculer-montant-impot) | Barème officiel selon la durée de détention (2 % après 25 ans depuis le 1er janvier 2025), appliqué au gain en cas de revente. |
 | Casatax (résidence principale) | −{PARAMS["casatax_reduction"]:,.0f} CHF de droits d'enregistrement si prix ≤ {PARAMS["casatax_plafond"]:,.0f} CHF | Loi genevoise sur les droits d'enregistrement, art. 8A ; règlement rsGE D 3 30.03 (montants 2026) | Réduction = min(20 924 CHF ; 3 % du prix). La réduction de moitié des frais de cédule hypothécaire n'est pas comptée (calcul prudent). |
 | Règles de financement | 20 % d'apport, charges ≤ 1/3 du revenu au taux théorique de 5 %, dette ramenée à 2/3 du prix en 15 ans | Directives de l'Association suisse des banquiers ; calculateur UBS | Appliquées telles quelles dans « Votre financement est-il possible ? » et dans le choix de la stratégie de remboursement. |
 | Bandeau défilant | SARON, obligations 10 ans, EUR/CHF, USD/CHF, GBP/CHF | BNS, flux « taux actuels » (SARON, R10) et série *devkum* | Dernières valeurs publiées, relues toutes les 3 heures. |
@@ -262,13 +264,14 @@ def sources_et_methode():
 - **Même départ** : les deux ménages ont la même épargne. L'acheteur paie l'apport et les frais d'achat avec, et place le reste ; le locataire place tout.
 - **Frais d'achat** : droits d'enregistrement, registre foncier et notaire, moins Casatax si le logement est une résidence principale sous le plafond.
 - **Même budget** : chaque année, celui dont le logement coûte le moins place la différence au rendement de l'épargne.
-- **Acheteur** : paie les intérêts, le remboursement annuel et l'entretien. Patrimoine = valeur du bien − frais de vente − dette restante + épargne placée.
+- **Acheteur** : paie les intérêts, le remboursement annuel et l'entretien. Patrimoine = valeur du bien − frais de vente − dette restante − IBGI + épargne placée.
+- **IBGI (impôt sur le gain immobilier)** : gain = prix de vente net (après frais de vente) − prix d'achat − frais d'achat, ramené à 0 en cas de perte. Impôt = gain × taux selon la durée de détention : 50 % (moins de 2 ans), 40 %, 30 %, 20 %, 15 % (8 à 10 ans), 10 % (10 à 25 ans), 2 % (25 ans et plus).
 - **Remboursement (amortissement)** : trois stratégies. *Minimum de la banque* : la dette redescend à 2/3 du prix en 15 ans (rien à rembourser si l'apport atteint 1/3). *Personnalisé* : montant annuel et durée au choix, avec une dette d'au plus 2/3 du prix après 15 ans. *Tout rembourser* : plus de dette à la fin, si le revenu le permet. Une fois le remboursement terminé, l'acheteur ne paie plus que les intérêts sur la dette gardée et l'entretien ; la simulation continue jusqu'à la durée choisie.
 - **Locataire** : paie le loyer, qui augmente chaque année. Patrimoine = épargne placée.
 - **Année d'équilibre** : première année à partir de laquelle le patrimoine de l'acheteur reste supérieur à celui du locataire.
 
 **Limites**
-- Pas d'impôt sur le revenu ni sur la fortune (valeur locative, déduction des intérêts), pas d'impôt sur le gain immobilier à la revente, pas de 2e pilier. Seuls les droits d'enregistrement (avec Casatax) sont comptés.
+- Pas d'impôt sur le revenu ni sur la fortune (valeur locative, déduction des intérêts), pas de 2e pilier. Sont comptés : les droits d'enregistrement (avec Casatax) et, en cas de revente, l'impôt genevois sur le gain immobilier (IBGI), déduit du patrimoine de l'acheteur. Le report de l'IBGI en cas de rachat d'une nouvelle résidence principale (remploi) n'est pas pris en compte.
 - Frais liés à la cédule hypothécaire (inscription du gage) non comptés ; la réduction Casatax suppose d'habiter le logement au moins 3 ans.
 - Taux hypothécaire constant (renouvellement supposé au même taux).
 - Amortissement direct, du même montant chaque année (pas d'amortissement indirect par le 3e pilier).
@@ -294,7 +297,7 @@ def pied_de_page():
     st.markdown(f"""
 <div class="footer">
   <b>Avertissement.</b> Cet outil a été développé à des fins pédagogiques dans le cadre d'un projet universitaire.
-  Les résultats reposent sur des hypothèses simplifiées (pas d'impôt sur le revenu ni sur la fortune, taux constant,
+  Les résultats reposent sur des hypothèses simplifiées (IBGI compté, mais pas d'impôt sur le revenu ni sur la fortune, taux constant,
   hausse des prix et des loyers constante) et ne constituent en aucun cas un conseil financier, fiscal ou hypothécaire. Les conditions réelles
   dépendent de votre banque et de votre situation personnelle : consultez un professionnel avant toute décision.<br>
   Données : Banque nationale suisse, Office cantonal de la statistique (Genève). Taux hypothécaires : {MOIS_TAUX}.
@@ -984,6 +987,7 @@ with onglet4:
         "annee": "Année", "valeur_bien": "Valeur du bien", "dette": "Dette", "interets": "Intérêts",
         "amortissement": "Remboursement", "entretien": "Entretien", "cout_acheteur": "Coût acheteur",
         "loyer": "Loyer annuel", "epargne_acheteur": "Épargne acheteur",
+        "gain_immobilier": "Gain immobilier si vente", "ibgi": "Impôt sur le gain (IBGI)",
         "patrimoine_acheteur": "Patrimoine acheteur", "patrimoine_locataire": "Patrimoine locataire",
         "ecart": "Écart",
     })

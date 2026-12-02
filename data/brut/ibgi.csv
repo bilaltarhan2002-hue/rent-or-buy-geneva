@@ -1,0 +1,8 @@
+duree_detention,taux_pct,source
+moins de 2 ans,50,"Etat de Geneve, Calculer le montant de l'impot (IBGI) https://www.ge.ch/impot-benefices-gains-immobiliers/calculer-montant-impot"
+au moins 2 ans,40,"Etat de Geneve, Calculer le montant de l'impot (IBGI) https://www.ge.ch/impot-benefices-gains-immobiliers/calculer-montant-impot"
+au moins 4 ans,30,"Etat de Geneve, Calculer le montant de l'impot (IBGI) https://www.ge.ch/impot-benefices-gains-immobiliers/calculer-montant-impot"
+au moins 6 ans,20,"Etat de Geneve, Calculer le montant de l'impot (IBGI) https://www.ge.ch/impot-benefices-gains-immobiliers/calculer-montant-impot"
+au moins 8 ans,15,"Etat de Geneve, Calculer le montant de l'impot (IBGI) https://www.ge.ch/impot-benefices-gains-immobiliers/calculer-montant-impot"
+au moins 10 ans,10,"Etat de Geneve, Calculer le montant de l'impot (IBGI) https://www.ge.ch/impot-benefices-gains-immobiliers/calculer-montant-impot"
+au moins 25 ans,2,"Etat de Geneve, Calculer le montant de l'impot (IBGI), taux de 2 % depuis le 1er janvier 2025 https://www.ge.ch/impot-benefices-gains-immobiliers/calculer-montant-impot"

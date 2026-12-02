@@ -7,10 +7,32 @@ budget chaque année :
   - le locataire place toute son épargne.
 Chaque année, celui dont le logement coûte le moins place la différence.
 On compare ensuite leur patrimoine net, année après année.
+Si l'acheteur revend, il paie l'impôt genevois sur le gain immobilier (IBGI).
 """
 
 import math
 from dataclasses import dataclass
+
+# Impôt genevois sur les bénéfices et gains immobiliers (IBGI) : taux selon la durée de détention.
+# Source : État de Genève, https://www.ge.ch/impot-benefices-gains-immobiliers/calculer-montant-impot
+# (taux de 2 % après 25 ans depuis le 1er janvier 2025). Données aussi dans data/brut/ibgi.csv.
+BAREME_IBGI = [      # (durée de détention minimale en années, taux)
+    (25, 0.02),
+    (10, 0.10),
+    (8, 0.15),
+    (6, 0.20),
+    (4, 0.30),
+    (2, 0.40),
+    (0, 0.50),
+]
+
+
+def taux_ibgi(annees: float) -> float:
+    """Taux de l'IBGI pour un bien revendu après `annees` années de détention."""
+    for duree_min, taux in BAREME_IBGI:
+        if annees >= duree_min:
+            return taux
+    return BAREME_IBGI[-1][1]
 
 
 @dataclass
@@ -240,7 +262,12 @@ def simuler(h: Hypotheses) -> list[dict]:
         epargne_locataire = epargne_locataire * (1 + h.rendement) + max(cout_acheteur - loyer, 0)
         epargne_acheteur = epargne_acheteur * (1 + h.rendement) + max(loyer - cout_acheteur, 0)
 
-        patrimoine_acheteur = valeur_fin * (1 - h.frais_vente) - dette + epargne_acheteur
+        # Revente à la fin de l'année t : impôt genevois sur le gain immobilier (IBGI)
+        prix_vente_net = valeur_fin * (1 - h.frais_vente)
+        gain = max(prix_vente_net - h.prix - h.frais, 0.0)      # pas d'impôt en cas de perte
+        ibgi = gain * taux_ibgi(t)
+
+        patrimoine_acheteur = prix_vente_net - dette - ibgi + epargne_acheteur
         patrimoine_locataire = epargne_locataire
 
         lignes.append({
@@ -253,6 +280,8 @@ def simuler(h: Hypotheses) -> list[dict]:
             "cout_acheteur": cout_acheteur,
             "loyer": loyer,
             "epargne_acheteur": epargne_acheteur,
+            "gain_immobilier": gain,
+            "ibgi": ibgi,
             "patrimoine_acheteur": patrimoine_acheteur,
             "patrimoine_locataire": patrimoine_locataire,
             "ecart": patrimoine_acheteur - patrimoine_locataire,
