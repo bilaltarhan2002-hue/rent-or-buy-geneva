@@ -794,18 +794,18 @@ if montre_apres:
     c1, c_apres, c2 = st.columns(3)
 else:
     c1, c2 = st.columns(2)
-c1.metric("Coût mensuel si vous achetez (1re année)", chf(lignes[0]["cout_acheteur"] / 12),
+c1.metric("Achat : coût par mois (1re année)", chf(lignes[0]["cout_acheteur"] / 12),
           help="1re année : intérêts + remboursement + entretien, divisés par 12. "
                "Ce coût change ensuite : voir l'onglet « Dépenses mensuelles ».")
 if montre_apres:
     l_apres = lignes[fin_amort]                 # première année sans remboursement
     baisse = (lignes[fin_amort - 1]["cout_acheteur"] - l_apres["cout_acheteur"]) / 12
-    c_apres.metric(f"Dès l'année {l_apres['annee']}, vous payez par mois", chf(l_apres['cout_acheteur'] / 12),
+    c_apres.metric(f"Achat : par mois dès l'année {l_apres['annee']}", chf(l_apres['cout_acheteur'] / 12),
                    f"-{chf(baisse)} par mois", delta_color="inverse",   # signe moins ASCII : Streamlit y reconnaît une baisse
                    help=(f"Plus de remboursement : seulement les intérêts sur {chf(l_apres['dette'])} et l'entretien."
                          if l_apres["dette"] > 1 else "Prêt remboursé : seulement l'entretien.")
                         + f" Baisse par rapport à l'année {fin_amort}, la dernière année de remboursement.")
-c2.metric("Loyer mensuel (1re année)", chf(loyer))
+c2.metric("Location : loyer par mois (1re année)", chf(loyer))
 c3, c4 = st.columns(2)
 c3.metric(f"Patrimoine après {horizon} ans", f"{chf(fin_h['patrimoine_acheteur'])}",
           f"{chf(fin_h['ecart'])} vs location", delta_color="normal")
