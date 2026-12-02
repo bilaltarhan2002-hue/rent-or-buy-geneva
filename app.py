@@ -697,7 +697,10 @@ c3.metric("Hypothèque", chf(h.emprunt))
 c4.metric(f"Remboursement / an ({h.duree_amort} ans)" if h.amort_annuel > 0 else "Remboursement / an",
           chf(h.amort_annuel),
           help="Montant remboursé chaque année, selon la stratégie choisie dans « Comment voulez-vous rembourser le prêt ? ». "
-               "Ensuite, on ne paie plus que les intérêts sur la dette gardée.")
+               + ("Aucun remboursement : on paie chaque année les intérêts sur toute l'hypothèque." if h.amort_annuel <= 0 else
+                  f"Après {h.duree_amort} ans, le prêt est entièrement remboursé : plus d'intérêts à payer, "
+                  "seulement l'entretien." if h.dette_gardee <= 0.5 else
+                  f"Après {h.duree_amort} ans, on ne paie plus que les intérêts sur la dette gardée ({chf(h.dette_gardee)})."))
 
 if fin["casatax"]:
     st.markdown(f'<div class="check ok" style="margin:8px 0">✓ <b>Casatax</b> : comme résidence principale à moins de '
@@ -873,7 +876,8 @@ with onglet_strat:
             recap.append({
                 "Stratégie": nom + ("" if ok_s else " ⚠"),
                 "Remboursement": f"{chf(a_s)} / an pendant {n_s} ans" if a_s > 0 else "aucun",
-                "Ensuite : intérêts sur": chf(hv.dette_gardee) if n_s <= horizon else "—",
+                "Ensuite : intérêts sur": ("—" if n_s > horizon else
+                                           "rien (prêt remboursé)" if hv.dette_gardee <= 0.5 else chf(hv.dette_gardee)),
                 f"Dette après {horizon} ans": chf(ll[-1]["dette"]),
                 f"Patrimoine après {horizon} ans": chf(ll[-1]["patrimoine_acheteur"]),
                 "Écart vs location": f"{'+' if ll[-1]['ecart'] >= 0 else '−'}{chf(abs(ll[-1]['ecart']))}",
