@@ -335,6 +335,11 @@ def chf(x: float) -> str:
     return f"{x:,.0f} CHF".replace(",", "'")
 
 
+def pc(x: float) -> str:
+    """0.0209 -> « 2,09 % »."""
+    return f"{100 * x:.2f} %".replace(".", ",")
+
+
 # ---------------------------------------------------------------- Démo
 DEMO = {"prix": 1_200_000, "loyer": 2_700, "revenu": 220_000, "apport": 240_000,
         "epargne": 300_000}
@@ -905,9 +910,9 @@ with onglet_strat:
         r_t = res["Tout rembourser"][-1]["patrimoine_acheteur"]
         plus = "rembourser davantage" if r_t > r_m else "garder la dette (minimum)"
         st.caption(
-            f"Avec un taux hypothécaire de {h.taux_hypo:.2%} et un rendement de l'épargne de {h.rendement:.2%}, "
+            f"Avec un taux hypothécaire de {pc(h.taux_hypo)} et un rendement de l'épargne de {pc(h.rendement)}, "
             f"c'est **{plus}** qui laisse le plus de patrimoine : chaque franc remboursé évite des intérêts à "
-            f"{h.taux_hypo:.2%}, mais ne rapporte plus {h.rendement:.2%} une fois placé. "
+            f"{pc(h.taux_hypo)}, mais ne rapporte plus {pc(h.rendement)} une fois placé. "
             "La location (pointillés) est celle de la stratégie minimum. "
             + ("Personnalisé : vos réglages de la barre de gauche. " if strategie == "personnalise" else
                "Personnalisé : exemple où l'on continue d'amortir jusqu'à la fin (choisissez « Personnalisé » à gauche pour vos propres réglages). ")
@@ -975,7 +980,9 @@ with onglet_dep:
         repere = pd.DataFrame({"annee": [fin_amort + 0.5],
                                "txt": [f"Fin de l'amortissement (après l'année {fin_amort})"]})
         couches_dep.insert(0, alt.Chart(repere).mark_rule(strokeDash=[5, 5], color=TEXTE2).encode(x="annee:Q"))
-        couches_dep.append(alt.Chart(repere).mark_text(align="left", dx=6, color=TEXTE2, fontSize=12)
+        a_droite = fin_amort + 0.5 < horizon / 2      # étiquette du côté où il y a de la place
+        couches_dep.append(alt.Chart(repere).mark_text(align="left" if a_droite else "right", dx=6 if a_droite else -6,
+                                                       color=TEXTE2, fontSize=12)
                            .encode(x="annee:Q", y=alt.value(12), text="txt:N"))
     st.altair_chart(style(alt.layer(*couches_dep).properties(height=380)), use_container_width=True)
     if 0 < fin_amort < horizon:
@@ -1017,9 +1024,7 @@ with onglet3:
         return pd.DataFrame(rows)
 
     def afficher(tab):
-        st.dataframe(tab, hide_index=True, use_container_width=True,
-                     column_config={tab.columns[0]: st.column_config.TextColumn(width="small"),
-                                    tab.columns[1]: st.column_config.TextColumn(width="small")})
+        st.dataframe(tab, hide_index=True, use_container_width=True)
 
     col_a, col_b = st.columns(2)
     with col_a:
