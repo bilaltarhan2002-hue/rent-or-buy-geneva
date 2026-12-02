@@ -749,7 +749,7 @@ if montre_apres:
     l_apres = lignes[fin_amort]                 # première année sans remboursement
     baisse = (lignes[fin_amort - 1]["cout_acheteur"] - l_apres["cout_acheteur"]) / 12
     c_apres.metric(f"Dès l'année {l_apres['annee']}, vous payez", f"{chf(l_apres['cout_acheteur'] / 12)} / mois",
-                   f"−{chf(baisse)} par mois", delta_color="inverse",
+                   f"-{chf(baisse)} par mois", delta_color="inverse",   # signe moins ASCII : Streamlit y reconnaît une baisse
                    help=(f"Plus de remboursement : seulement les intérêts sur {chf(l_apres['dette'])} et l'entretien."
                          if l_apres["dette"] > 1 else "Prêt remboursé : seulement l'entretien.")
                         + f" Baisse par rapport à l'année {fin_amort}, la dernière année de remboursement.")
@@ -761,12 +761,12 @@ c3.metric(f"Patrimoine après {horizon} ans", f"{chf(fin_h['patrimoine_acheteur'
 rembourse_total = h.emprunt - fin_h["dette"]
 part_payee = (h.prix - fin_h["dette"]) / h.prix
 c4.metric(f"Part du bien payée après {horizon} ans", f"{100 * part_payee:.1f} %".replace(".", ","),
-          f"apport {100 * h.apport / h.prix:.1f} % + remboursé {100 * rembourse_total / h.prix:.1f} %".replace(".", ","),
-          delta_color="off",
           help=f"Apport {chf(h.apport)} + remboursements {chf(rembourse_total)} = {chf(h.prix - fin_h['dette'])}, "
                f"sur un prix d'achat de {chf(h.prix)}. "
                + (f"Il reste {chf(fin_h['dette'])} de dette ({100 * fin_h['dette'] / h.prix:.1f} % du prix)."
                   .replace(".", ",", 1) if fin_h["dette"] > 1 else "Le prêt est entièrement remboursé."))
+c4.caption(f"Apport {100 * h.apport / h.prix:.1f} % + remboursé {100 * rembourse_total / h.prix:.1f} % du prix d'achat."
+           .replace(".", ",", 2))
 
 if fin_amort == 0:
     st.caption(f"Aucun amortissement : chaque année, l'acheteur paie seulement les intérêts sur {chf(h.emprunt)} "
