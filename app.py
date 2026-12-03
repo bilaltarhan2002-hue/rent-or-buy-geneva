@@ -296,7 +296,7 @@ def sources_et_methode():
 |---|---|---|---|
 | Taux hypothécaire fixe 5 ans | {t5:.2f} % | Banque nationale suisse (BNS), [data.snb.ch](https://data.snb.ch), série *zikrepro* | Moyenne des taux publiés pour les nouvelles hypothèques, {MOIS_TAUX}. Lu automatiquement. |
 | Taux hypothécaire fixe 10 ans | {t10:.2f} % | BNS, série *zikrepro* | Idem. |
-| Hausse des prix de l'immobilier | {PARAMS["hausse_prix"]:.2f} % / an (appartement non neuf) | Office cantonal de la statistique (OCSTAT), tableau T 05.05.1.4.01 (mise à jour du 19.11.2026) | Prix médian au m² des appartements en PPE vendus, 2016 → 2025, taux de croissance annuel moyen, selon le type choisi dans « Type d'appartement en PPE » : non neuf 8 655 → 11 161 CHF ({PARAMS["hausse_prix"]:.2f} %), neuf 9 375 → 10 874 CHF ({PARAMS["hausse_prix_neuf"]:.2f} %), ensemble du marché libre 8 833 → 11 022 CHF ({PARAMS["hausse_prix_ensemble"]:.2f} %), prix contrôlés (zones de développement) 5 925 → 6 866 CHF ({PARAMS["hausse_prix_zd"]:.2f} %). |
+| Hausse des prix de l'immobilier | {PARAMS["hausse_prix"]:.2f} % / an (appartement non neuf) | Office cantonal de la statistique (OCSTAT), tableau T 05.05.1.4.01 (mise à jour du 19.11.2026) | Prix médian au m² des appartements en PPE vendus, 2016 → 2025, taux de croissance annuel moyen, appartements non neufs du marché libre : 8 655 → 11 161 CHF ({PARAMS["hausse_prix"]:.2f} %). Pour comparaison, mêmes années : neuf 9 375 → 10 874 CHF ({PARAMS["hausse_prix_neuf"]:.2f} %), ensemble du marché libre 8 833 → 11 022 CHF ({PARAMS["hausse_prix_ensemble"]:.2f} %), prix contrôlés (zones de développement) 5 925 → 6 866 CHF ({PARAMS["hausse_prix_zd"]:.2f} %). |
 | Hausse des loyers | {PARAMS["hausse_loyers"]:.2f} % / an | OCSTAT, statistique cantonale des loyers | Loyers libres non neufs à Genève : +1,8 % (mai 2024 → mai 2025) et +1,3 % (mai 2025 → mai 2026). Moyenne géométrique des deux. |
 | Rendement de l'épargne | {REND_DEFAUT:.2f} % | BNS, flux « taux actuels » (R10, taux au comptant 10 ans) | Rendement des obligations de la Confédération à 10 ans (placement sans risque), {d_obl}. Lu automatiquement. |
 | Frais d'achat | {PARAMS["frais_achat"]:.1f} % du prix | Loi genevoise sur les droits d'enregistrement (rsGE D 3 30) | Droits d'enregistrement 3 % + registre foncier 0,3 % + notaire 0,6 % (milieu de la fourchette 0,5–0,7 %). |
@@ -386,24 +386,6 @@ def pc(x: float) -> str:
 
 
 # ---------------------------------------------------------------- Démo
-TYPES_BIEN = {   # catégories du tableau OCSTAT T 05.05.1.4.01 : hausse par défaut, texte d'aide
-    "PPE non neuve (marché libre)": ("hausse_prix",
-        "OCSTAT, prix médian au m² des appartements non neufs : 8 655 CHF en 2016 → 11 161 CHF en 2025."),
-    "PPE neuve (marché libre)": ("hausse_prix_neuf",
-        "OCSTAT, prix médian au m² des appartements neufs : 9 375 CHF en 2016 → 10 874 CHF en 2025."),
-    "PPE, ensemble du marché libre": ("hausse_prix_ensemble",
-        "OCSTAT, prix médian au m² de tous les appartements du marché libre : 8 833 CHF en 2016 → 11 022 CHF en 2025."),
-    "PPE à prix contrôlé (zone de développement)": ("hausse_prix_zd",
-        "OCSTAT, prix médian au m² des appartements à prix contrôlés (ZD PPE) : 5 925 CHF en 2016 → 6 866 CHF en 2025. "
-        "Pendant la période de contrôle (en général 10 ans), le prix de revente est plafonné par l'État."),
-}
-
-
-def _maj_hausse():
-    """Quand le type de logement change, la hausse revient à l'estimation OCSTAT de ce type."""
-    st.session_state["hausse_prix"] = round(PARAMS[TYPES_BIEN[st.session_state["type_bien"]][0]], 2)
-
-
 DEMO = {"prix": 1_200_000, "loyer": 2_700, "revenu": 220_000, "apport": 240_000,
         "epargne": 300_000}
 CLES_REMB = ("strategie", "amort_perso", "_amort_perso_min", "annees_perso", "annees_tout")
@@ -421,15 +403,14 @@ def charger_demo():
     for k, v in DEMO.items():
         st.session_state[k] = v
     _reset_remb()
-    st.session_state["type_bien"] = next(iter(TYPES_BIEN))     # la démo : un appartement non neuf
-    _maj_hausse()
+    st.session_state["hausse_prix"] = round(PARAMS["hausse_prix"], 2)   # estimation OCSTAT
 
 
 def effacer():
     for k in DEMO:
         st.session_state[k] = None
     _reset_remb()
-    st.session_state.pop("hausse_prix", None)                  # revient à l'estimation du type choisi
+    st.session_state.pop("hausse_prix", None)                  # revient à l'estimation OCSTAT
 
 
 # ---------------------------------------------------------------- Saisie
@@ -441,8 +422,6 @@ sb.header("1. Vos deux logements")
 prix = sb.number_input("Prix du logement à acheter (CHF)", min_value=0, value=None, key="prix", step=10_000,
                        placeholder="ex. 1200000")
 aide_prix = sb.empty()
-type_bien = sb.selectbox("Type d'appartement en PPE", list(TYPES_BIEN), key="type_bien", on_change=_maj_hausse,
-                         help="Fixe la hausse annuelle de la valeur par défaut, d'après l'OCSTAT. Vous pouvez la modifier plus bas.")
 loyer = sb.number_input("Loyer du logement à louer (CHF/mois)", min_value=0, value=None, key="loyer", step=50,
                         placeholder="ex. 2700")
 
@@ -619,13 +598,14 @@ if prix:
         sb.caption(f"✓ Casatax appliqué automatiquement : −{chf(min(PARAMS['casatax_reduction'], 0.03 * prix))} "
                    "de droits d'enregistrement (résidence principale, au moins 3 ans).")
 
-HAUSSE_ESTIMEE = round(PARAMS[TYPES_BIEN[type_bien][0]], 2)
+HAUSSE_ESTIMEE = round(PARAMS["hausse_prix"], 2)
 if ss.get("hausse_prix") is None:
     ss["hausse_prix"] = HAUSSE_ESTIMEE
 hausse_prix = sb.slider("Hausse annuelle de la valeur du logement (%)", min_value=-3.0, max_value=6.0,
                         step=0.05, format="%.2f %%", key="hausse_prix",
-                        help=f"{type_bien} — estimation par défaut : {pc(HAUSSE_ESTIMEE / 100)} par an. "
-                             + TYPES_BIEN[type_bien][1] + " Cette période a connu des taux très bas : mettez 0 % pour "
+                        help=f"Estimation par défaut : {pc(HAUSSE_ESTIMEE / 100)} par an. OCSTAT (tableau T 05.05.1.4.01), "
+                             "prix médian au m² des appartements en PPE non neufs : 8 655 CHF en 2016 → 11 161 CHF en 2025. "
+                             "Cette période a connu des taux très bas : mettez 0 % pour "
                              "voir ce qui se passe si le logement ne prend pas de valeur.")
 if prix:
     valeur_finale = prix * (1 + hausse_prix / 100) ** horizon
@@ -698,9 +678,7 @@ if prix:
 
 # ---------------------------------------------------------------- En-tête
 ticker = bandeau(TAUX_BNS, [
-    ("Hausse des prix (appartements non neufs)", f"{PARAMS['hausse_prix']:.2f} % / an".replace(".", ","), "OCSTAT, 2016-2025"),
-    ("Hausse des prix (appartements neufs)", f"{PARAMS['hausse_prix_neuf']:.2f} % / an".replace(".", ","), "OCSTAT, 2016-2025"),
-    ("Hausse des prix (prix contrôlés)", f"{PARAMS['hausse_prix_zd']:.2f} % / an".replace(".", ","), "OCSTAT, 2016-2025"),
+    ("Hausse des prix (appartements PPE non neufs)", f"{PARAMS['hausse_prix']:.2f} % / an".replace(".", ","), "OCSTAT, 2016-2025"),
     ("Hausse des loyers", f"{PARAMS['hausse_loyers']:.2f} % / an".replace(".", ","), "OCSTAT"),
     ("Casatax", f"−{chf(PARAMS['casatax_reduction'])}", f"jusqu'à {chf(PARAMS['casatax_plafond'])}"),
     ("IBGI", "50 % → 2 %", "selon la durée de détention"),
