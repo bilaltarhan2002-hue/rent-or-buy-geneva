@@ -313,7 +313,7 @@ def sources_et_methode():
 - **Même départ** : les deux ménages ont la même épargne. L'acheteur paie l'apport et les frais d'achat avec, et place le reste ; le locataire place tout.
 - **Frais d'achat** : droits d'enregistrement, registre foncier et notaire, moins Casatax si le logement est une résidence principale sous le plafond.
 - **Même budget** : chaque année, celui dont le logement coûte le moins place la différence au rendement de l'épargne.
-- **Acheteur** : paie les intérêts, le remboursement annuel et l'entretien. Patrimoine = valeur du bien − frais de vente − dette restante − IBGI + épargne placée.
+- **Acheteur** : paie les intérêts, le remboursement annuel et l'entretien. Patrimoine = valeur du bien − frais de vente − dette restante − IBGI + épargne placée. En cas de revente avant 3 ans (années 1 et 2), la réduction Casatax doit être remboursée : elle est aussi déduite.
 - **IBGI (impôt sur le gain immobilier)** : gain = prix de vente net (après frais de vente) − prix d'achat − frais d'achat, ramené à 0 en cas de perte. Impôt = gain × taux selon la durée de détention : 50 % (moins de 2 ans), 40 %, 30 %, 20 %, 15 % (8 à 10 ans), 10 % (10 à 25 ans), 2 % (25 ans et plus).
 - **Remboursement (amortissement)** : trois stratégies. *Minimum de la banque* : la dette redescend à 2/3 du prix en 15 ans (rien à rembourser si l'apport atteint 1/3). *Personnalisé* : montant annuel et durée au choix, avec une dette d'au plus 2/3 du prix après 15 ans. *Tout rembourser* : plus de dette à la fin, si le revenu le permet. Une fois le remboursement terminé, l'acheteur ne paie plus que les intérêts sur la dette gardée et l'entretien ; la simulation continue jusqu'à la durée choisie.
 - **Locataire** : paie le loyer, qui augmente chaque année. Patrimoine = épargne placée.
@@ -1162,6 +1162,7 @@ with onglet4:
         "amortissement": "Remboursement", "entretien": "Entretien", "cout_acheteur": "Coût acheteur",
         "loyer": "Loyer annuel", "epargne_acheteur": "Épargne acheteur",
         "gain_immobilier": "Gain immobilier si vente", "ibgi": "Impôt sur le gain (IBGI)",
+        "reprise_casatax": "Casatax à rembourser si vente",
         "patrimoine_acheteur": "Patrimoine acheteur", "patrimoine_locataire": "Patrimoine locataire",
         "ecart": "Écart",
     })

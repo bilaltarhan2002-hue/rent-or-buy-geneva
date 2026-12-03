@@ -30,9 +30,10 @@ def calcul_main_annee1(h):
     D1 = D0 - A
     ep_a = (E - apport - frais) * (1 + h.rendement) + max(loyer - cout, 0)
     vente_nette = V1 * (1 - h.frais_vente)
-    gain = max(vente_nette - P - frais, 0)
+    reprise = reduc                                # revente avant 3 ans : la réduction Casatax est remboursée
+    gain = max(vente_nette - P - frais - reprise, 0)
     ibgi = taux_ibgi(1) * gain                     # revente après 1 an : taux de 50 %
-    W_a = vente_nette - D1 - ibgi + ep_a
+    W_a = vente_nette - D1 - ibgi - reprise + ep_a
     W_l = E * (1 + h.rendement) + max(cout - loyer, 0)
 
     pct = lambda x: f"{100 * x:.2f} %"
@@ -49,9 +50,11 @@ def calcul_main_annee1(h):
         ("Dette restante", f"{chf(D0)} − remboursement", D1, outil["dette"]),
         ("Épargne placée de l'acheteur", f"({chf(E)} − {chf(apport)} − {chf(frais)}) × (1 + {pct(h.rendement)}) + max(loyer − coût ; 0)",
          ep_a, outil["epargne_acheteur"]),
-        ("Impôt sur le gain (IBGI)", f"{pct(taux_ibgi(1))} × max(valeur × (1 − {pct(h.frais_vente)}) − {chf(P)} − {chf(frais)} ; 0)",
+        ("Remboursement de Casatax (vente avant 3 ans)", f"réduction Casatax de {chf(reduc)}" if reduc else "pas de Casatax",
+         reprise, outil["reprise_casatax"]),
+        ("Impôt sur le gain (IBGI)", f"{pct(taux_ibgi(1))} × max(valeur × (1 − {pct(h.frais_vente)}) − {chf(P)} − {chf(frais)} − remboursement Casatax ; 0)",
          ibgi, outil["ibgi"]),
-        ("Patrimoine de l'acheteur", f"valeur × (1 − {pct(h.frais_vente)}) − dette − IBGI + épargne", W_a, outil["patrimoine_acheteur"]),
+        ("Patrimoine de l'acheteur", f"valeur × (1 − {pct(h.frais_vente)}) − dette − IBGI − remboursement Casatax + épargne", W_a, outil["patrimoine_acheteur"]),
         ("Patrimoine du locataire", f"{chf(E)} × (1 + {pct(h.rendement)}) + max(coût − loyer ; 0)", W_l, outil["patrimoine_locataire"]),
         ("Écart (acheter − louer)", "patrimoine acheteur − patrimoine locataire", W_a - W_l, outil["ecart"]),
     ]

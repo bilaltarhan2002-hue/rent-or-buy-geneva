@@ -264,10 +264,13 @@ def simuler(h: Hypotheses) -> list[dict]:
 
         # Revente à la fin de l'année t : impôt genevois sur le gain immobilier (IBGI)
         prix_vente_net = valeur_fin * (1 - h.frais_vente)
-        gain = max(prix_vente_net - h.prix - h.frais, 0.0)      # pas d'impôt en cas de perte
+        # Casatax exige d'habiter le logement au moins 3 ans : revendu avant, la réduction doit être remboursée
+        # (règlement Casatax, art. 3 al. 2 et art. 6 al. 2)
+        reprise_casatax = h.casatax if t < 3 else 0.0
+        gain = max(prix_vente_net - h.prix - h.frais - reprise_casatax, 0.0)   # pas d'impôt en cas de perte
         ibgi = gain * taux_ibgi(t)
 
-        patrimoine_acheteur = prix_vente_net - dette - ibgi + epargne_acheteur
+        patrimoine_acheteur = prix_vente_net - dette - ibgi - reprise_casatax + epargne_acheteur
         patrimoine_locataire = epargne_locataire
 
         lignes.append({
@@ -282,6 +285,7 @@ def simuler(h: Hypotheses) -> list[dict]:
             "epargne_acheteur": epargne_acheteur,
             "gain_immobilier": gain,
             "ibgi": ibgi,
+            "reprise_casatax": reprise_casatax,
             "patrimoine_acheteur": patrimoine_acheteur,
             "patrimoine_locataire": patrimoine_locataire,
             "ecart": patrimoine_acheteur - patrimoine_locataire,
