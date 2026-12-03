@@ -395,6 +395,8 @@ STRATEGIES = {"Minimum de la banque": "minimum", "Personnalisé": "personnalise"
 def _reset_remb():
     for k in CLES_REMB:
         st.session_state.pop(k, None)
+    for k in [k for k in st.session_state if str(k).startswith("taux_")]:
+        st.session_state.pop(k, None)      # le taux hypothécaire revient au taux BNS du moment
 
 
 def charger_demo():
