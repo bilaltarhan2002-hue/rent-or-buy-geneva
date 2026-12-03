@@ -64,24 +64,20 @@ def preparer():
         ajouter(f"taux_fixe_{duree}_ans", float(der["taux_pct"]), "%",
                 f"dernière valeur mensuelle ({der['date']})", der["source"])
 
-    # 2. Hausse annuelle des prix : taux de croissance annuel moyen (TCAM) du prix médian au m2
-    prix = {int(r["annee"]): r for r in lire("ocstat_prix_ppe.csv") if "non neufs" in r["objet"]}
-    a0, a1 = min(prix), max(prix)
-    p0, p1 = float(prix[a0]["prix_median_chf_m2"]), float(prix[a1]["prix_median_chf_m2"])
-    n = a1 - a0
-    tcam = (p1 / p0) ** (1 / n) - 1
-    ajouter("hausse_prix", 100 * tcam, "% / an",
-            f"({p1:.0f} / {p0:.0f})^(1/{n}) - 1, prix médian au m2 {a0} -> {a1}",
-            f"{prix[a0]['source']} ; {prix[a1]['source']}")
-
-    # 2 bis. Hausse annuelle des prix des villas non neuves (prix médian total, même méthode)
-    vil = {int(r["annee"]): r for r in lire("ocstat_prix_villas.csv") if r["objet"] == "villas non neuves"}
-    a0, a1 = min(vil), max(vil)
-    p0, p1 = float(vil[a0]["prix_median_chf"]), float(vil[a1]["prix_median_chf"])
-    n = a1 - a0
-    ajouter("hausse_prix_villa", 100 * ((p1 / p0) ** (1 / n) - 1), "% / an",
-            f"({p1:.0f} / {p0:.0f})^(1/{n}) - 1, prix médian des villas non neuves {a0} -> {a1}",
-            f"{vil[a0]['source']} ; {vil[a1]['source']}")
+    # 2. Hausse annuelle des prix : taux de croissance annuel moyen (TCAM) du prix médian au m2,
+    #    par catégorie du tableau OCSTAT T 05.05.1.4.01, de 2016 à la dernière année publiée
+    CATEGORIES = {"hausse_prix": "appartements non neufs (marche libre)",
+                  "hausse_prix_neuf": "appartements neufs (marche libre)",
+                  "hausse_prix_ensemble": "ensemble marche libre",
+                  "hausse_prix_zd": "appartements a prix controles (ZD PPE)"}
+    lignes_prix = lire("ocstat_prix_ppe.csv")
+    for nom, cat in CATEGORIES.items():
+        prix = {int(r["annee"]): float(r["prix_median_chf_m2"]) for r in lignes_prix if r["categorie"] == cat}
+        a0, a1 = 2016, max(prix)
+        p0, p1, n = prix[a0], prix[a1], a1 - a0
+        ajouter(nom, 100 * ((p1 / p0) ** (1 / n) - 1), "% / an",
+                f"({p1:.0f} / {p0:.0f})^(1/{n}) - 1, prix médian au m2, {cat}, {a0} -> {a1}",
+                lignes_prix[0]["source"])
 
     # 3. Hausse annuelle des loyers : moyenne géométrique des variations annuelles
     loy = lire("ocstat_loyers.csv")

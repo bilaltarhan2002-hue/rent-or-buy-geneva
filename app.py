@@ -160,8 +160,7 @@ DOSSIER_DATA = Path(__file__).resolve().parent / "data"
 FICHIERS_BRUTS = [
     ("Taux hypothécaires (BNS)", "bns_hypotheques_zikrepro.csv"),
     ("Obligations de la Confédération (BNS)", "bns_obligations_confederation.csv"),
-    ("Prix des appartements (OCSTAT)", "ocstat_prix_ppe.csv"),
-    ("Prix des villas (OCSTAT)", "ocstat_prix_villas.csv"),
+    ("Prix des appartements (OCSTAT, T 05.05.1.4.01)", "ocstat_prix_ppe.csv"),
     ("Loyers (OCSTAT)", "ocstat_loyers.csv"),
     ("Frais et règles bancaires", "frais_et_regles.csv"),
     ("Casatax (Genève)", "casatax.csv"),
@@ -297,8 +296,7 @@ def sources_et_methode():
 |---|---|---|---|
 | Taux hypothécaire fixe 5 ans | {t5:.2f} % | Banque nationale suisse (BNS), [data.snb.ch](https://data.snb.ch), série *zikrepro* | Moyenne des taux publiés pour les nouvelles hypothèques, {MOIS_TAUX}. Lu automatiquement. |
 | Taux hypothécaire fixe 10 ans | {t10:.2f} % | BNS, série *zikrepro* | Idem. |
-| Hausse des prix de l'immobilier | {PARAMS["hausse_prix"]:.2f} % / an | Office cantonal de la statistique (OCSTAT), statistique des transactions immobilières | Prix médian au m² des appartements non neufs à Genève : 8 535 CHF (2016) → 10 853 CHF (2024), soit (10 853 / 8 535)^(1/8) − 1. Les résultats 2025 (publiés le 19.11.2026) ne séparent plus les appartements neufs et non neufs (11 022 CHF/m² pour le marché libre, tous états) : on garde donc la série 2016-2024, qui est cohérente. |
-| Hausse des prix des villas | {PARAMS["hausse_prix_villa"]:.2f} % / an | OCSTAT, statistique des transactions immobilières | Prix médian des villas non neuves : 1,690 million (2016) → 2,197 millions (2024), même méthode. Pour un logement neuf (appartement ou villa), on reprend la hausse du même type non neuf : les chiffres « neufs » de 2016 et 2024 ne sont pas comparables (zones de développement, forte variation sur un an). Choix dans « Type de logement acheté ». |
+| Hausse des prix de l'immobilier | {PARAMS["hausse_prix"]:.2f} % / an (appartement non neuf) | Office cantonal de la statistique (OCSTAT), tableau T 05.05.1.4.01 (mise à jour du 19.11.2026) | Prix médian au m² des appartements en PPE vendus, 2016 → 2025, taux de croissance annuel moyen, selon le type choisi dans « Type de logement acheté » : non neuf 8 655 → 11 161 CHF ({PARAMS["hausse_prix"]:.2f} %), neuf 9 375 → 10 874 CHF ({PARAMS["hausse_prix_neuf"]:.2f} %), ensemble du marché libre 8 833 → 11 022 CHF ({PARAMS["hausse_prix_ensemble"]:.2f} %), prix contrôlés (zones de développement) 5 925 → 6 866 CHF ({PARAMS["hausse_prix_zd"]:.2f} %). |
 | Hausse des loyers | {PARAMS["hausse_loyers"]:.2f} % / an | OCSTAT, statistique cantonale des loyers | Loyers libres non neufs à Genève : +1,8 % (mai 2024 → mai 2025) et +1,3 % (mai 2025 → mai 2026). Moyenne géométrique des deux. |
 | Rendement de l'épargne | {REND_DEFAUT:.2f} % | BNS, flux « taux actuels » (R10, taux au comptant 10 ans) | Rendement des obligations de la Confédération à 10 ans (placement sans risque), {d_obl}. Lu automatiquement. |
 | Frais d'achat | {PARAMS["frais_achat"]:.1f} % du prix | Loi genevoise sur les droits d'enregistrement (rsGE D 3 30) | Droits d'enregistrement 3 % + registre foncier 0,3 % + notaire 0,6 % (milieu de la fourchette 0,5–0,7 %). |
@@ -388,18 +386,16 @@ def pc(x: float) -> str:
 
 
 # ---------------------------------------------------------------- Démo
-TYPES_BIEN = {   # hausse par défaut, texte d'aide
-    "Appartement (PPE) non neuf": ("hausse_prix",
-        "OCSTAT, prix médian au m² des appartements non neufs à Genève : 8 535 CHF en 2016 → 10 853 CHF en 2024."),
-    "Appartement (PPE) neuf": ("hausse_prix",
-        "Pas de série comparable pour les appartements neufs : le chiffre 2024 de l'OCSTAT (10 284 CHF/m²) exclut les "
-        "zones de développement, celui de 2016 (6 219 CHF/m²) non. On reprend donc la hausse des appartements non neufs "
-        "(8 535 → 10 853 CHF/m²), car un logement neuf devient un logement « non neuf » après quelques années."),
-    "Villa non neuve": ("hausse_prix_villa",
-        "OCSTAT, prix médian des villas non neuves à Genève : 1,690 million en 2016 → 2,197 millions en 2024."),
-    "Villa neuve": ("hausse_prix_villa",
-        "Pas de série fiable pour les villas neuves (forte hausse sur une seule année : 2,030 → 2,190 millions entre "
-        "2023 et 2024). On reprend la hausse des villas non neuves (1,690 → 2,197 millions entre 2016 et 2024)."),
+TYPES_BIEN = {   # catégories du tableau OCSTAT T 05.05.1.4.01 : hausse par défaut, texte d'aide
+    "Appartement non neuf (marché libre)": ("hausse_prix",
+        "OCSTAT, prix médian au m² des appartements non neufs : 8 655 CHF en 2016 → 11 161 CHF en 2025."),
+    "Appartement neuf (marché libre)": ("hausse_prix_neuf",
+        "OCSTAT, prix médian au m² des appartements neufs : 9 375 CHF en 2016 → 10 874 CHF en 2025."),
+    "Ensemble du marché libre": ("hausse_prix_ensemble",
+        "OCSTAT, prix médian au m² de tous les appartements du marché libre : 8 833 CHF en 2016 → 11 022 CHF en 2025."),
+    "Appartement à prix contrôlé (zone de développement)": ("hausse_prix_zd",
+        "OCSTAT, prix médian au m² des appartements à prix contrôlés (ZD PPE) : 5 925 CHF en 2016 → 6 866 CHF en 2025. "
+        "Pendant la période de contrôle (en général 10 ans), le prix de revente est plafonné par l'État."),
 }
 
 
@@ -635,7 +631,7 @@ if prix:
     valeur_finale = prix * (1 + hausse_prix / 100) ** horizon
     sb.caption(f"➡️ Valeur du logement après {horizon} ans : **{chf(valeur_finale)}**"
                + (f" (estimation OCSTAT : {HAUSSE_ESTIMEE:.2f} %)." if abs(hausse_prix - HAUSSE_ESTIMEE) > 1e-9
-                  else " (tendance 2016-2024, OCSTAT)."))
+                  else " (tendance 2016-2025, OCSTAT)."))
 if hausse_prix > PARAMS["hausse_loyers"] + 0.5:
     sb.caption(f"⚠ Hypothèse optimiste : les prix montent plus vite que les loyers ({PARAMS['hausse_loyers']:.2f} % par an).")
     aide_prix_loyers = sb.empty()      # rempli plus bas, une fois la simulation possible
@@ -646,7 +642,7 @@ sb.divider()
 sb.caption("Hypothèses (préremplies, modifiables)")
 # Valeurs par défaut tirées de données publiques (voir README) :
 # Toutes ces valeurs sont calculées par data/preparer_donnees.py et lues dans data/parametres.csv :
-# - hausse des prix : OCSTAT, appartements PPE non neufs, prix médian au m2 : 8 535 CHF (2016) -> 10 853 CHF (2024)
+# - hausse des prix : OCSTAT, tableau T 05.05.1.4.01, prix médian au m2 selon la catégorie, 2016 -> 2025
 # - hausse des loyers : OCSTAT, loyers libres non neufs, +1,8 % (2024-25) et +1,3 % (2025-26) -> 1,5 % par an
 # - rendement : BNS, obligations de la Confédération à 10 ans (dernière valeur, lue en direct ; 0,575 % au 26.11.2026)
 # - frais d'achat : droits d'enregistrement 3 % (LDE, Genève) + registre foncier 0,3 % + notaire 0,6 %
@@ -702,8 +698,9 @@ if prix:
 
 # ---------------------------------------------------------------- En-tête
 ticker = bandeau(TAUX_BNS, [
-    ("Hausse des prix des appartements", f"{PARAMS['hausse_prix']:.2f} % / an".replace(".", ","), "OCSTAT, 2016-2024"),
-    ("Hausse des prix des villas", f"{PARAMS['hausse_prix_villa']:.2f} % / an".replace(".", ","), "OCSTAT, 2016-2024"),
+    ("Hausse des prix (appartements non neufs)", f"{PARAMS['hausse_prix']:.2f} % / an".replace(".", ","), "OCSTAT, 2016-2025"),
+    ("Hausse des prix (appartements neufs)", f"{PARAMS['hausse_prix_neuf']:.2f} % / an".replace(".", ","), "OCSTAT, 2016-2025"),
+    ("Hausse des prix (prix contrôlés)", f"{PARAMS['hausse_prix_zd']:.2f} % / an".replace(".", ","), "OCSTAT, 2016-2025"),
     ("Hausse des loyers", f"{PARAMS['hausse_loyers']:.2f} % / an".replace(".", ","), "OCSTAT"),
     ("Casatax", f"−{chf(PARAMS['casatax_reduction'])}", f"jusqu'à {chf(PARAMS['casatax_plafond'])}"),
     ("IBGI", "50 % → 2 %", "selon la durée de détention"),

@@ -41,7 +41,7 @@ Toutes les hypothèses par défaut viennent de sources publiques (détail et fic
 | --- | --- |
 | Taux hypothécaires (fixe 5 et 10 ans) | Banque nationale suisse (BNS), série *zikrepro*, lue en direct |
 | Rendement de l'épargne (obligations de la Confédération à 10 ans) | BNS, lu en direct |
-| Hausse des prix de l'immobilier | Office cantonal de la statistique (OCSTAT), prix médian au m² des appartements PPE non neufs, 2016 → 2024 |
+| Hausse des prix de l'immobilier | OCSTAT, tableau T 05.05.1.4.01 (19.11.2026) : prix médian au m² des appartements en PPE, 2016 → 2025, selon la catégorie (neuf, non neuf, ensemble du marché libre, prix contrôlés) |
 | Hausse des loyers | OCSTAT, statistique cantonale des loyers (loyers libres) |
 | Droits d'enregistrement, Casatax, IBGI | Lois genevoises et État de Genève (ge.ch, silgeneve.ch) |
 | Règles de financement | Pratique des banques suisses (apport, charges théoriques, amortissement des 2/3 en 15 ans) |
