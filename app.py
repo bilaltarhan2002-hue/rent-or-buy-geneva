@@ -161,6 +161,7 @@ FICHIERS_BRUTS = [
     ("Taux hypothécaires (BNS)", "bns_hypotheques_zikrepro.csv"),
     ("Obligations de la Confédération (BNS)", "bns_obligations_confederation.csv"),
     ("Prix des appartements (OCSTAT)", "ocstat_prix_ppe.csv"),
+    ("Prix des villas (OCSTAT)", "ocstat_prix_villas.csv"),
     ("Loyers (OCSTAT)", "ocstat_loyers.csv"),
     ("Frais et règles bancaires", "frais_et_regles.csv"),
     ("Casatax (Genève)", "casatax.csv"),
@@ -297,6 +298,7 @@ def sources_et_methode():
 | Taux hypothécaire fixe 5 ans | {t5:.2f} % | Banque nationale suisse (BNS), [data.snb.ch](https://data.snb.ch), série *zikrepro* | Moyenne des taux publiés pour les nouvelles hypothèques, {MOIS_TAUX}. Lu automatiquement. |
 | Taux hypothécaire fixe 10 ans | {t10:.2f} % | BNS, série *zikrepro* | Idem. |
 | Hausse des prix de l'immobilier | {PARAMS["hausse_prix"]:.2f} % / an | Office cantonal de la statistique (OCSTAT), statistique des transactions immobilières | Prix médian au m² des appartements non neufs à Genève : 8 535 CHF (2016) → 10 853 CHF (2024), soit (10 853 / 8 535)^(1/8) − 1. Les résultats 2025 (publiés le 19.11.2026) ne séparent plus les appartements neufs et non neufs (11 022 CHF/m² pour le marché libre, tous états) : on garde donc la série 2016-2024, qui est cohérente. |
+| Hausse des prix des villas | {PARAMS["hausse_prix_villa"]:.2f} % / an | OCSTAT, statistique des transactions immobilières | Prix médian des villas non neuves : 1,690 million (2016) → 2,197 millions (2024), même méthode. Pour un logement neuf (appartement ou villa), on reprend la hausse du même type non neuf : les chiffres « neufs » de 2016 et 2024 ne sont pas comparables (zones de développement, forte variation sur un an). Choix dans « Type de logement acheté ». |
 | Hausse des loyers | {PARAMS["hausse_loyers"]:.2f} % / an | OCSTAT, statistique cantonale des loyers | Loyers libres non neufs à Genève : +1,8 % (mai 2024 → mai 2025) et +1,3 % (mai 2025 → mai 2026). Moyenne géométrique des deux. |
 | Rendement de l'épargne | {REND_DEFAUT:.2f} % | BNS, flux « taux actuels » (R10, taux au comptant 10 ans) | Rendement des obligations de la Confédération à 10 ans (placement sans risque), {d_obl}. Lu automatiquement. |
 | Frais d'achat | {PARAMS["frais_achat"]:.1f} % du prix | Loi genevoise sur les droits d'enregistrement (rsGE D 3 30) | Droits d'enregistrement 3 % + registre foncier 0,3 % + notaire 0,6 % (milieu de la fourchette 0,5–0,7 %). |
@@ -386,6 +388,26 @@ def pc(x: float) -> str:
 
 
 # ---------------------------------------------------------------- Démo
+TYPES_BIEN = {   # hausse par défaut, texte d'aide
+    "Appartement (PPE) non neuf": ("hausse_prix",
+        "OCSTAT, prix médian au m² des appartements non neufs à Genève : 8 535 CHF en 2016 → 10 853 CHF en 2024."),
+    "Appartement (PPE) neuf": ("hausse_prix",
+        "Pas de série comparable pour les appartements neufs : le chiffre 2024 de l'OCSTAT (10 284 CHF/m²) exclut les "
+        "zones de développement, celui de 2016 (6 219 CHF/m²) non. On reprend donc la hausse des appartements non neufs "
+        "(8 535 → 10 853 CHF/m²), car un logement neuf devient un logement « non neuf » après quelques années."),
+    "Villa non neuve": ("hausse_prix_villa",
+        "OCSTAT, prix médian des villas non neuves à Genève : 1,690 million en 2016 → 2,197 millions en 2024."),
+    "Villa neuve": ("hausse_prix_villa",
+        "Pas de série fiable pour les villas neuves (forte hausse sur une seule année : 2,030 → 2,190 millions entre "
+        "2023 et 2024). On reprend la hausse des villas non neuves (1,690 → 2,197 millions entre 2016 et 2024)."),
+}
+
+
+def _maj_hausse():
+    """Quand le type de logement change, la hausse revient à l'estimation OCSTAT de ce type."""
+    st.session_state["hausse_prix"] = round(PARAMS[TYPES_BIEN[st.session_state["type_bien"]][0]], 2)
+
+
 DEMO = {"prix": 1_200_000, "loyer": 2_700, "revenu": 220_000, "apport": 240_000,
         "epargne": 300_000}
 CLES_REMB = ("strategie", "amort_perso", "_amort_perso_min", "annees_perso", "annees_tout")
@@ -403,12 +425,15 @@ def charger_demo():
     for k, v in DEMO.items():
         st.session_state[k] = v
     _reset_remb()
+    st.session_state["type_bien"] = next(iter(TYPES_BIEN))     # la démo : un appartement non neuf
+    _maj_hausse()
 
 
 def effacer():
     for k in DEMO:
         st.session_state[k] = None
     _reset_remb()
+    st.session_state.pop("hausse_prix", None)                  # revient à l'estimation du type choisi
 
 
 # ---------------------------------------------------------------- Saisie
@@ -420,6 +445,8 @@ sb.header("1. Vos deux logements")
 prix = sb.number_input("Prix du logement à acheter (CHF)", min_value=0, value=None, key="prix", step=10_000,
                        placeholder="ex. 1200000")
 aide_prix = sb.empty()
+type_bien = sb.selectbox("Type de logement acheté", list(TYPES_BIEN), key="type_bien", on_change=_maj_hausse,
+                         help="Fixe la hausse annuelle de la valeur par défaut, d'après l'OCSTAT. Vous pouvez la modifier plus bas.")
 loyer = sb.number_input("Loyer du logement à louer (CHF/mois)", min_value=0, value=None, key="loyer", step=50,
                         placeholder="ex. 2700")
 
@@ -596,12 +623,14 @@ if prix:
         sb.caption(f"✓ Casatax appliqué automatiquement : −{chf(min(PARAMS['casatax_reduction'], 0.03 * prix))} "
                    "de droits d'enregistrement (résidence principale, au moins 3 ans).")
 
-HAUSSE_ESTIMEE = round(PARAMS["hausse_prix"], 2)
+HAUSSE_ESTIMEE = round(PARAMS[TYPES_BIEN[type_bien][0]], 2)
+if ss.get("hausse_prix") is None:
+    ss["hausse_prix"] = HAUSSE_ESTIMEE
 hausse_prix = sb.slider("Hausse annuelle de la valeur du logement (%)", min_value=-3.0, max_value=6.0,
-                        value=HAUSSE_ESTIMEE, step=0.05, format="%.2f %%", key="hausse_prix",
-                        help="Estimation par défaut : OCSTAT, prix médian au m² des appartements non neufs à Genève, "
-                             "8 535 CHF en 2016 → 10 853 CHF en 2024, soit 3,05 % par an. Cette période a connu des taux "
-                             "très bas : mettez 0 % pour voir ce qui se passe si le logement ne prend pas de valeur.")
+                        step=0.05, format="%.2f %%", key="hausse_prix",
+                        help=f"{type_bien} — estimation par défaut : {pc(HAUSSE_ESTIMEE / 100)} par an. "
+                             + TYPES_BIEN[type_bien][1] + " Cette période a connu des taux très bas : mettez 0 % pour "
+                             "voir ce qui se passe si le logement ne prend pas de valeur.")
 if prix:
     valeur_finale = prix * (1 + hausse_prix / 100) ** horizon
     sb.caption(f"➡️ Valeur du logement après {horizon} ans : **{chf(valeur_finale)}**"
@@ -673,7 +702,8 @@ if prix:
 
 # ---------------------------------------------------------------- En-tête
 ticker = bandeau(TAUX_BNS, [
-    ("Hausse des prix de l'immobilier", f"{PARAMS['hausse_prix']:.2f} % / an".replace(".", ","), "OCSTAT, 2016-2024"),
+    ("Hausse des prix des appartements", f"{PARAMS['hausse_prix']:.2f} % / an".replace(".", ","), "OCSTAT, 2016-2024"),
+    ("Hausse des prix des villas", f"{PARAMS['hausse_prix_villa']:.2f} % / an".replace(".", ","), "OCSTAT, 2016-2024"),
     ("Hausse des loyers", f"{PARAMS['hausse_loyers']:.2f} % / an".replace(".", ","), "OCSTAT"),
     ("Casatax", f"−{chf(PARAMS['casatax_reduction'])}", f"jusqu'à {chf(PARAMS['casatax_plafond'])}"),
     ("IBGI", "50 % → 2 %", "selon la durée de détention"),

@@ -74,6 +74,15 @@ def preparer():
             f"({p1:.0f} / {p0:.0f})^(1/{n}) - 1, prix médian au m2 {a0} -> {a1}",
             f"{prix[a0]['source']} ; {prix[a1]['source']}")
 
+    # 2 bis. Hausse annuelle des prix des villas non neuves (prix médian total, même méthode)
+    vil = {int(r["annee"]): r for r in lire("ocstat_prix_villas.csv") if r["objet"] == "villas non neuves"}
+    a0, a1 = min(vil), max(vil)
+    p0, p1 = float(vil[a0]["prix_median_chf"]), float(vil[a1]["prix_median_chf"])
+    n = a1 - a0
+    ajouter("hausse_prix_villa", 100 * ((p1 / p0) ** (1 / n) - 1), "% / an",
+            f"({p1:.0f} / {p0:.0f})^(1/{n}) - 1, prix médian des villas non neuves {a0} -> {a1}",
+            f"{vil[a0]['source']} ; {vil[a1]['source']}")
+
     # 3. Hausse annuelle des loyers : moyenne géométrique des variations annuelles
     loy = lire("ocstat_loyers.csv")
     produit = 1.0
